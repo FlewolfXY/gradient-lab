@@ -83,7 +83,7 @@ npm test                         # node --test：读画、编曲、乐谱模型�
 需要真实浏览器的检查放在 `tools/`，它们用 `puppeteer-core` 驱动本机的 Chrome（不是项目依赖，按需安装到别处，用 `NODE_PATH` 指过去）：
 
 ```bash
-NODE_PATH=/path/to/node_modules node tools/e2e.mjs       # 24 步真实指针/键盘操作，覆盖主要流程
+NODE_PATH=/path/to/node_modules node tools/e2e.mjs       # 25 步真实指针/键盘操作，覆盖主要流程
 NODE_PATH=/path/to/node_modules node tools/render.mjs    # 离线渲染四幅画，用 ffmpeg 量响度和频段
 NODE_PATH=/path/to/node_modules node tools/film.mjs prism out.mp4   # 逐帧拍一段带声音的演示视频
 node tools/music.mjs             # 把四幅画读成的曲子打印成文字

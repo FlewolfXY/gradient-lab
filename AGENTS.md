@@ -28,7 +28,7 @@ Gradient Lab 把一幅画读成一首**可以继续改**的小曲，给会画画
 ```bash
 npm test                                             # 必跑。纯 node，不需要安装
 python3 -m http.server 8080                          # 本地看
-NODE_PATH=<含 puppeteer-core 的 node_modules> node tools/e2e.mjs      # 改了交互必跑：24 步真实浏览器操作
+NODE_PATH=<含 puppeteer-core 的 node_modules> node tools/e2e.mjs      # 改了交互必跑：25 步真实浏览器操作
 NODE_PATH=… node tools/render.mjs /tmp/out native    # 改了音色/混音必跑：响度应在 −16 到 −19 LUFS，峰值低于 −3 dBFS
 node tools/music.mjs [ripple|lr|tb|light]            # 改了编曲先看这个：四幅画的调、和弦、旋律与统计
 ```

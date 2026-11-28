@@ -220,7 +220,8 @@ export class Ribbon {
   /** Called every frame. */
   draw(beat, playing) {
     if (!this.piece || !this.W) return;
-    if (this.zoom && playing && !this.drag) {
+    // Follow the music when zoomed in — but never pull the score away from under a hand that is working on it.
+    if (this.zoom && playing && !this.drag && this.hover === null) {
       const x = beat / 4 * this.barW;
       if (x < this.scroll || x > this.scroll + this.W - this.barW * 0.25) this._scrollTo(Math.floor(beat / 4) * this.barW);
     }
@@ -257,7 +258,7 @@ export class Ribbon {
     if (g.hasDrums && y >= g.drumTop - 2) return { zone: 'drums', bar, beat };
     // Beads of the active voice win; then any other voice under the pointer.
     const roles = [this.activeRole, ...Object.keys(this.piece.parts).filter(r => r !== this.activeRole)].filter(r => r !== 'stroke' && this.piece.parts[r]);
-    const reach = this.zoom ? 3 : 4;
+    const reach = this.zoom ? 6 : 5;      // beads are small: forgive a near miss
     for (const role of roles) {
       for (const b of [bar, bar - 1]) {
         const notes = this.piece.parts[role][b];
@@ -265,7 +266,7 @@ export class Ribbon {
         for (let k = notes.length - 1; k >= 0; k--) {
           const note = notes[k], nx = this._x(b * 4 + note.t), w = Math.max(2.5, note.d / 4 * this.barW - 1.2);
           const ny = this._y(g, note.p) + g.row / 2;
-          if (x >= nx - reach && x <= nx + w + reach && Math.abs(y - ny) <= Math.max(reach + 1, g.row / 2 + 1)) {
+          if (x >= nx - reach && x <= nx + w + reach && Math.abs(y - ny) <= Math.max(7, g.row / 2 + 3)) {
             return { zone: 'roll', bar: b, beat, note: { role, bar: b, k }, edge: this.zoom && x > nx + w - 5 && w > 10 };
           }
         }
@@ -297,10 +298,14 @@ export class Ribbon {
     }
     if (hit.note) {
       const note = this.piece.parts[hit.note.role][hit.note.bar][hit.note.k];
+      // Zoomed in, the roll is scaled to one voice. Touching a bead of another voice brings that voice
+      // forward first (the roll re-scales); the next touch moves it.
+      const foreign = this.zoom && hit.note.role !== this.activeRole;
       this.note = hit.note; this.dirty = true;
       this.h.pickNote({ ...hit.note }, note);
       this.h.audition(hit.note.role, note);
-      this.drag = { kind: hit.edge ? 'length' : 'note', ref: hit.note, origin: { ...note }, start, beat: hit.beat, pitch: this._pitchAt(this.g, start.y), moved: false, stamp: Date.now() };
+      this.drag = foreign ? { kind: 'none' }
+        : { kind: hit.edge ? 'length' : 'note', ref: hit.note, origin: { ...note }, start, beat: hit.beat, pitch: this._pitchAt(this.g, start.y), moved: false, stamp: Date.now() };
       return;
     }
     if (this.note) { this.note = null; this.h.pickNote(null); this.dirty = true; }
