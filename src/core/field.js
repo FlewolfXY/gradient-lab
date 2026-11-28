@@ -18,9 +18,10 @@ export const READINGS = {
 };
 export const SLOTS_PER_BAR = 16;
 
+/** A point on the canvas, 0–1, kept to a thousandth so stored pieces and links agree to the last digit. */
 export function normalizePoint(point) {
   if (!Array.isArray(point) || point.length < 2 || !point.slice(0, 2).every(Number.isFinite)) return null;
-  return [clamp(point[0], 0, 1), clamp(point[1], 0, 1)];
+  return [Math.round(clamp(point[0], 0, 1) * 1000) / 1000, Math.round(clamp(point[1], 0, 1) * 1000) / 1000];
 }
 
 /** Keeps a drawn line small and well-formed: 2–48 points, no duplicates. */
@@ -86,28 +87,33 @@ function blurred(values, w, h, radius) {
   return out;
 }
 
+/**
+ * Arrival time along a drawn line. Every pixel listens to the whole line, nearest parts loudest
+ * (inverse-distance weights), so the front sweeps smoothly along the stroke and bends around its
+ * curves instead of breaking into wedges where two segments are equally near.
+ */
 function pathField(F, w, h, path) {
-  // Work in pixels so a wide painting does not stretch distances.
   const pts = path.map(([x, y]) => [x * (w - 1), y * (h - 1)]);
   const cumulative = [0];
   for (let k = 1; k < pts.length; k++) cumulative.push(cumulative[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
   const total = cumulative[cumulative.length - 1] || 1;
-  const last = pts.length - 2;
+  // Resample the stroke evenly by length.
+  const COUNT = 56, sx = new Float32Array(COUNT), sy = new Float32Array(COUNT);
+  for (let i = 0, k = 0; i < COUNT; i++) {
+    const at = i / (COUNT - 1) * total;
+    while (k < pts.length - 2 && cumulative[k + 1] < at) k++;
+    const span = cumulative[k + 1] - cumulative[k] || 1, t = Math.min(1, Math.max(0, (at - cumulative[k]) / span));
+    sx[i] = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t; sy[i] = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t;
+  }
+  const soft = (Math.hypot(w, h) * 0.012) ** 2;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      let bestD = Infinity, bestS = 0;
-      for (let k = 0; k <= last; k++) {
-        const ax = pts[k][0], ay = pts[k][1], dx = pts[k + 1][0] - ax, dy = pts[k + 1][1] - ay;
-        const len2 = dx * dx + dy * dy || 1e-9;
-        let t = ((x - ax) * dx + (y - ay) * dy) / len2;
-        // The two ends keep running straight on, so paint before the start is read first.
-        const lo = k === 0 ? -Infinity : 0, hi = k === last ? Infinity : 1;
-        t = Math.max(lo, Math.min(hi, t));
-        const px = ax + dx * Math.max(0, Math.min(1, t)), py = ay + dy * Math.max(0, Math.min(1, t));
-        const d = (x - px) ** 2 + (y - py) ** 2;
-        if (d < bestD) { bestD = d; bestS = cumulative[k] + t * Math.sqrt(len2); }
+      let sum = 0, weight = 0;
+      for (let i = 0; i < COUNT; i++) {
+        const d = (x - sx[i]) ** 2 + (y - sy[i]) ** 2 + soft, k = 1 / (d * d);
+        sum += k * i; weight += k;
       }
-      F[y * w + x] = bestS / total;
+      F[y * w + x] = sum / weight;
     }
   }
 }
@@ -122,7 +128,7 @@ export function buildField(image, readingInput) {
   const F = new Float32Array(n);
   let focus = null;
   if (reading.type === 'ripple') {
-    focus = reading.focus || brightestPoint(image);
+    focus = reading.focus || normalizePoint(brightestPoint(image));
     const fx = focus[0] * (w - 1), fy = focus[1] * (h - 1);
     for (let i = 0; i < n; i++) F[i] = Math.hypot((i % w) - fx, Math.floor(i / w) - fy);
   } else if (reading.type === 'tb') {

@@ -346,16 +346,17 @@ function nativeTimbre(role, lab, taken) {
   return options.find(id => !taken.has(id)) || options[0];
 }
 
+// `gain` and `mix` level the worlds against each other (measured on the gallery, about −17 LUFS each).
 export const SOUND_WORLDS = {
-  native: { name: '原色', desc: '每种颜色用自己的音色', reverb: 3.0, wet: 0.3, echo: [0.75, 0.26, 0.5] },
-  piano: { name: '钢琴', desc: '干净琴音 · 听见线条', reverb: 2.4, wet: 0.24, echo: [0.75, 0.2, 0.15],
-    roles: { lead: 'keys', mid: 'keys', accent: 'keys', mass: 'keys', ground: 'keys' }, drums: false },
-  ice: { name: '冰蓝透明', desc: '玻璃钟声 · 柔长回响', reverb: 6.5, wet: 0.5, echo: [0.75, 0.34, 0.8],
+  native: { name: '原色', desc: '每种颜色用自己的音色', reverb: 3.0, wet: 0.3, echo: [0.75, 0.26, 0.5], gain: 1 },
+  piano: { name: '钢琴', desc: '干净琴音 · 听见线条', reverb: 2.4, wet: 0.24, echo: [0.75, 0.2, 0.15], gain: 1.45,
+    mix: { ground: 2.2, mass: 1.25 }, roles: { lead: 'keys', mid: 'keys', accent: 'keys', mass: 'keys', ground: 'keys' }, drums: false },
+  ice: { name: '冰蓝透明', desc: '玻璃钟声 · 柔长回响', reverb: 6.5, wet: 0.5, echo: [0.75, 0.34, 0.8], gain: 0.88,
     roles: { lead: 'bell', mid: 'celesta', accent: 'bell', mass: 'air', ground: 'sub' } },
-  forest: { name: '潮湿森林', desc: '温暖木质 · 轻柔回声', reverb: 3.2, wet: 0.38, echo: [0.5, 0.22, 0.4],
+  forest: { name: '潮湿森林', desc: '温暖木质 · 轻柔回声', reverb: 3.2, wet: 0.38, echo: [0.5, 0.22, 0.4], gain: 1.3,
     roles: { lead: 'keys', mid: 'kalimba', accent: 'marimba', mass: 'organ', ground: 'pbass' } },
-  machine: { name: '冷紫机械', desc: '跳动脉冲 · 电子颗粒', reverb: 1.6, wet: 0.2, echo: [0.25, 0.38, 0.9],
-    roles: { lead: 'pulse', mid: 'pluck', accent: 'pulse', mass: 'sawpad', ground: 'sqbass' } },
+  machine: { name: '冷紫机械', desc: '跳动脉冲 · 电子颗粒', reverb: 1.6, wet: 0.2, echo: [0.25, 0.38, 0.9], gain: 1.3,
+    mix: { ground: 1.5 }, roles: { lead: 'pulse', mid: 'pluck', accent: 'pulse', mass: 'sawpad', ground: 'sqbass' } },
 };
 
 /**

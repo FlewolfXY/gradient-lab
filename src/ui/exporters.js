@@ -171,7 +171,8 @@ export function postcardBlob({ piece, ctx, element, timbres }) {
 
 export function videoSupport() {
   if (!globalThis.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
-  for (const type of ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']) {
+  // H.264 + AAC in MP4 plays everywhere; otherwise an honest WebM. Plain 'video/mp4' last: some browsers fill it with VP9/Opus.
+  for (const type of ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']) {
     if (MediaRecorder.isTypeSupported(type)) return { type, extension: type.startsWith('video/mp4') ? 'mp4' : 'webm' };
   }
   return null;

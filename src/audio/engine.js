@@ -56,12 +56,12 @@ export function buildMix(ac, destination) {
   const makeup = ac.createGain(); makeup.gain.value = 1.5;
   const glue = ac.createDynamicsCompressor();
   glue.threshold.value = -18; glue.knee.value = 16; glue.ratio.value = 2.5; glue.attack.value = 0.015; glue.release.value = 0.28;
-  const sum = ac.createGain();
+  const sum = ac.createGain(), trim = ac.createGain();
   // Nothing useful lives below 35 Hz; removing it keeps the compressor from pumping.
   const rumble = ac.createBiquadFilter(); rumble.type = 'highpass'; rumble.frequency.value = 35; rumble.Q.value = 0.7;
   // A little air on top so bells and plucks stay clear on small speakers.
   const air = ac.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 4500; air.gain.value = 3;
-  sum.connect(rumble).connect(glue).connect(makeup).connect(air).connect(clip).connect(out).connect(destination);
+  sum.connect(trim).connect(rumble).connect(glue).connect(makeup).connect(air).connect(clip).connect(out).connect(destination);
 
   const room = ac.createConvolver(), roomReturn = ac.createGain();
   room.connect(roomReturn).connect(sum);
@@ -85,7 +85,7 @@ export function buildMix(ac, destination) {
     strips[role] = { input, fader };
   }
 
-  let worldId = null, roomSeconds = 0;
+  let worldId = null, roomSeconds = 0, worldMix = {};
   return {
     ac, out, strips,
     /** Reverb, echo and drum switch of a sound world. Echo time follows the tempo. */
@@ -99,6 +99,8 @@ export function buildMix(ac, destination) {
       left.delayTime.setTargetAtTime(time, now, 0.05); right.delayTime.setTargetAtTime(time, now, 0.05);
       feedLeft.gain.setTargetAtTime(feedback, now, 0.05); feedRight.gain.setTargetAtTime(feedback, now, 0.05);
       echoReturn.gain.setTargetAtTime(wet, now, 0.05);
+      trim.gain.setTargetAtTime(world.gain ?? 1, now, 0.05);
+      worldMix = world.mix || {};
       worldId = id;
     },
     get world() { return worldId; },
@@ -108,7 +110,7 @@ export function buildMix(ac, destination) {
       for (const role of ROLES) {
         const player = cast.find(p => p.role === role);
         const audible = player && !player.mute && (!solo || solo === role);
-        strips[role].fader.gain.setTargetAtTime(audible ? ROLE_MIX[role].level * player.volume : 0, now, 0.03);
+        strips[role].fader.gain.setTargetAtTime(audible ? ROLE_MIX[role].level * player.volume * (worldMix[role] ?? 1) : 0, now, 0.03);
       }
     },
   };

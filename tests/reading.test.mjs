@@ -89,6 +89,7 @@ test('reading normalisation rejects junk and keeps drawn lines small', () => {
   assert.deepEqual(normalizeReading({ type: 'nope', bars: 7 }), { type: 'ripple', bars: 16, reverse: false, focus: null, path: null });
   assert.equal(normalizeReading({ type: 'path', path: [[0.1, 0.1]] }).type, 'lr');
   assert.deepEqual(normalizeReading({ type: 'ripple', focus: [2, -1] }).focus, [1, 0]);
+  assert.deepEqual(normalizeReading({ type: 'ripple', focus: [0.123456, 0.9996] }).focus, [0.123, 1]);
   const long = Array.from({ length: 500 }, (_, k) => [k / 499, 0.5 + 0.3 * Math.sin(k / 30)]);
   assert.equal(normalizePath(long).length, 48);
   assert.equal(normalizePath([[0, 0], [0, 0], ['a', 1]]), null);

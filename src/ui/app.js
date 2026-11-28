@@ -131,7 +131,7 @@ async function openPainting({ src, imageRef, title, stored = null, share = null,
   Object.assign(S, {
     image, element, src, palette, piece: made.piece, ctx: made.ctx, past: [], future: [], coalesce: null,
     sel: null, picked: null, hoverBar: null, focusRole: null, mode: null, activeRole: 'lead',
-    fresh: !stored && !share, played: false, solo: null, lastBar: -1, lastBeat: 0,
+    fresh: !stored && !share, played: false, solo: null, lastBar: -1, lastBeat: 0, rolePicked: false,
   });
   engine.setSolo(null);
   stage.setPainting(element, image, palette);
@@ -141,6 +141,8 @@ async function openPainting({ src, imageRef, title, stored = null, share = null,
   $('frame').classList.add('ready');
   $('playBtn').disabled = false;
   $('tools').hidden = true;
+  // The stage is where the keyboard belongs after a painting opens: space plays it.
+  if (!document.querySelector('dialog[open]')) $('frame').focus({ preventScroll: true });
   showInvite();
   saveSoon();
   if (!quiet) announce();
@@ -244,7 +246,7 @@ function setReading(reading, music) {
 // ---------- views ----------
 
 function drawBand() {
-  renderBand($('band'), { piece: S.piece, timbres: timbresNow(), solo: S.solo, activeRole: S.activeRole }, {
+  renderBand($('band'), { piece: S.piece, timbres: timbresNow(), solo: S.solo, activeRole: S.rolePicked ? S.activeRole : null }, {
     world: id => { if (id !== S.piece.world) commit({ ...S.piece, world: id, updatedAt: Date.now() }); },
     mute: role => commit(setCast(S.piece, role, { mute: !S.piece.cast.find(p => p.role === role).mute })),
     solo: role => { S.solo = S.solo === role ? null : role; engine.setSolo(S.solo); drawBand(); },
@@ -259,7 +261,7 @@ function drawBand() {
     },
     focus: role => { S.focusRole = role; S.focusUntil = 0; },
     pick: role => {
-      S.activeRole = role; S.focusRole = role; S.focusUntil = performance.now() + 2200;
+      S.activeRole = role; S.rolePicked = true; S.focusRole = role; S.focusUntil = performance.now() + 2200;
       ribbon.setView({ activeRole: role });
       document.querySelectorAll('.player').forEach(row => row.classList.toggle('focus', row.dataset.role === role));
     },
@@ -451,6 +453,16 @@ function markPlayed() {
   S.played = true;
   $('invite').hidden = true; $('tools').hidden = false;
   drawOverlays();
+  coach();
+}
+
+/** A single nudge, the first time anyone hears a painting in this browser. */
+function coach() {
+  let seen = true;
+  try { seen = localStorage.getItem('gradient-lab:coached') === '1'; } catch { /* storage blocked: stay quiet */ }
+  if (seen) return;
+  try { localStorage.setItem('gradient-lab:coached', '1'); } catch { return; }
+  setTimeout(() => { if (engine.playing) toast('这支乐队是这幅画自己的。换一条「读画的路」，或点乐谱上的小节把喜欢的留住、其余的换个说法。', { ms: 7000 }); }, 9000);
 }
 async function playFrom(beat = null) {
   try { await unlock(); } catch { return; }
@@ -623,7 +635,7 @@ const ribbon = new Ribbon($('ribbon'), {
   pickNote: (ref, note) => {
     S.picked = ref;
     if (ref) {
-      S.activeRole = ref.role;
+      S.activeRole = ref.role; S.rolePicked = true;
       if (!S.sel || ref.bar < S.sel.a || ref.bar > S.sel.b) S.sel = { a: ref.bar, b: ref.bar };
       ribbon.setView({ sel: S.sel, activeRole: ref.role });
       document.querySelectorAll('.player').forEach(row => row.classList.toggle('focus', row.dataset.role === ref.role));
@@ -695,7 +707,7 @@ $('volume').addEventListener('input', event => engine.setVolume(event.target.val
 engine.setVolume(0.8);
 
 const api = {
-  get state() { return S; }, engine, stage, GALLERY, toast, showPopover, openGalleryPainting, openFile, openStored, commit, currentTitle,
+  get state() { return S; }, engine, stage, ribbon, GALLERY, toast, showPopover, openGalleryPainting, openFile, openStored, commit, currentTitle,
   rename: title => { commit({ ...S.piece, title: String(title).slice(0, 120) || '未命名', updatedAt: Date.now() }, S.ctx, 'rename'); },
   setBusy: busy => { S.busy = busy; },
   setFrameHook: hook => { S.frameHook = hook; },
@@ -707,6 +719,7 @@ $('openTake').addEventListener('click', () => openTake(api));
 $('openNotes').addEventListener('click', () => openNotes(api));
 $('sheetClose').addEventListener('click', () => $('sheet').close());
 $('sheet').addEventListener('click', event => { if (event.target === $('sheet')) $('sheet').close(); });
+$('sheet').addEventListener('close', () => { if (S.loadToken && !S.element?.isConnected && document.activeElement?.closest('.top-actions')) $('frame').focus({ preventScroll: true }); });
 $('fileInput').addEventListener('change', event => { openFile(event.target.files[0]); event.target.value = ''; $('sheet').close(); });
 
 document.addEventListener('keydown', event => {
@@ -716,10 +729,8 @@ document.addEventListener('keydown', event => {
   if (mod && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) redo(); else undo(); return; }
   if (mod && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); return; }
   if (typing || mod || event.altKey || !S.piece) return;
-  if (event.code === 'Space' && !event.repeat) {
-    if (event.target.closest?.('button, a, summary')) return;
-    event.preventDefault(); togglePlay(); return;
-  }
+  // Space always means play / pause on the stage, wherever the focus was left; Enter still presses buttons.
+  if (event.code === 'Space') { event.preventDefault(); if (!event.repeat) togglePlay(); return; }
   if (event.key === 'Escape') {
     if (!popover.hidden) showPopover(null);
     else if (S.mode) cancelMode();
@@ -740,6 +751,13 @@ document.addEventListener('keydown', event => {
   if (event.key.toLowerCase() === 'l' && S.sel) { toggleLock(); return; }
   if (event.key.toLowerCase() === 'r' && S.sel) { reroll(); return; }
   if (event.key === 'Enter' && S.sel && event.target === $('ribbon')) { playFrom(S.sel.a * 4); }
+});
+
+// The painting only shows a focus ring for people who are actually navigating by keyboard.
+document.addEventListener('keydown', event => { if (event.key === 'Tab') document.body.classList.add('keys'); }, true);
+document.addEventListener('pointerdown', () => document.body.classList.remove('keys'), true);
+document.addEventListener('keyup', event => {
+  if (event.code === 'Space' && !document.querySelector('dialog[open]') && !event.target.closest?.('input, textarea, select, [contenteditable="true"]')) event.preventDefault();
 });
 
 // Bring your own picture: drop it anywhere, or paste it.

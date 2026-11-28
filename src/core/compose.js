@@ -177,7 +177,7 @@ export function makePlan(image, palette, stats, music = {}, barTweaks = []) {
   const register = {
     lead: { centre, span, lo: centre - 11, hi: centre + 12 },
     accent: (accent?.lab[0] ?? 70) > 55 ? { lo: 76, hi: 96 } : { lo: 64, hi: 86 },
-    mid: { lo: 50, hi: 62 },
+    mid: { lo: 55, hi: 66 },
     ground: { lo: 36, hi: 47 },
   };
 
@@ -199,6 +199,13 @@ function leadPool(plan, scale) {
   const { lo, hi } = plan.register.lead, pool = [];
   for (let n = lo; n <= hi; n++) if (scale.includes(mod12(n))) pool.push(n);
   return pool;
+}
+
+/** Pitch classes that sit a semitone above a chord tone: they grind against the chord when held. */
+function rubbing(chord) {
+  const out = new Set();
+  for (const pc of chord.pcs) if (!chord.pcs.includes(mod12(pc + 1))) out.add(mod12(pc + 1));
+  return out;
 }
 
 const tweakOf = tweak => ({ density: clamp(Math.round(tweak?.density ?? 0), -2, 2), dyn: clamp(Number(tweak?.dyn) || 1, 0.3, 1.6) });
@@ -227,6 +234,7 @@ function leadBar(plan, b, variation, tweak) {
   const triad = meta.chord.pcs.slice(0, 3);
   const chordTones = pool.filter(n => triad.includes(mod12(n)));
   const avoid = AVOID[plan.mode].map(step => mod12(plan.tonicPc + step)).filter(pc => !meta.chord.pcs.includes(pc));
+  const rub = rubbing(meta.chord);
   const last = b === plan.bars - 1, pos = b % 4, cadence = pos === 3 || last;
   const phrase = plan.phrase[Math.floor(b / 4)];
   const shape = cadence ? CADENCE_SHAPE
@@ -256,6 +264,7 @@ function leadBar(plan, b, variation, tweak) {
       else if (leap > 4) cost += 0.6 * (leap - 4);    // steps and thirds sing best
       if (c === previous && index > 0) cost += 2 + 2.5 * repeats;
       if (!strong && avoid.includes(mod12(c))) cost += 1.2;
+      if (rub.has(mod12(c))) cost += length >= 4 ? 6 : 1.6;   // never rest a semitone above a chord tone
       if (next !== null) cost += 0.4 * Math.abs(c - next);
       if (cost < bestCost) { bestCost = cost; best = c; }
     }
@@ -318,7 +327,8 @@ function accentBar(plan, b, variation, tweak) {
   const limit = clamp(2 + meta.accLevel + tweak.density, 1, 6);
   hits = hits.sort((p, q) => series[q] - series[p]).slice(0, limit).sort((p, q) => p - q);
   const { lo, hi } = plan.register.accent;
-  const sweet = PENTATONIC[plan.mode].map(step => mod12(plan.tonicPc + step)).filter(pc => meta.chord.scale.includes(pc));
+  const rub = rubbing(meta.chord);
+  const sweet = meta.chord.borrowed ? [] : PENTATONIC[plan.mode].map(step => mod12(plan.tonicPc + step)).filter(pc => meta.chord.scale.includes(pc) && !rub.has(pc));
   const allowed = [];
   for (let n = lo; n <= hi; n++) if (meta.chord.pcs.includes(mod12(n)) || sweet.includes(mod12(n))) allowed.push(n);
   const rnd = mulberry32(hashInts(plan.seed, b, variation, 37));
