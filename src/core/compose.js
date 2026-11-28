@@ -178,7 +178,7 @@ export function makePlan(image, palette, stats, music = {}, barTweaks = []) {
     lead: { centre, span, lo: centre - 11, hi: centre + 12 },
     accent: (accent?.lab[0] ?? 70) > 55 ? { lo: 76, hi: 96 } : { lo: 64, hi: 86 },
     mid: { lo: 50, hi: 62 },
-    ground: { lo: 31, hi: 42 },
+    ground: { lo: 36, hi: 47 },
   };
 
   const plan = {

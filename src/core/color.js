@@ -91,7 +91,7 @@ const NAMED = [
   ['黛紫', '#574266'], ['乌色', '#725e82'], ['黝', '#6b6882'], ['玄青', '#3d3b4f'], ['乌黑', '#392f41'],
   ['鸦青', '#424c50'], ['苍黑', '#395260'], ['黯', '#41555d'], ['墨色', '#50616d'], ['墨灰', '#758a99'],
   ['黎', '#75664d'], ['黧', '#5d513c'], ['漆黑', '#161823'],
-].map(([name, hex]) => ({ name, hex, lab: rgbToLab(...hexToRgb(hex)) }));
+].map(([name, hex]) => ({ name: name.length === 1 ? `${name}色` : name, hex, lab: rgbToLab(...hexToRgb(hex)) }));
 
 /** Nearest named colours, closest first. */
 export function nearestColorNames(lab, count = 3) {
