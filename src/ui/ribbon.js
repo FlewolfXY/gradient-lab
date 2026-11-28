@@ -9,7 +9,7 @@
 import { SLOTS_PER_BAR } from '../core/field.js';
 import { pitchName } from '../core/harmony.js';
 
-const HEAD = 24, PIGMENT = 9, DRUM_LANE = 16, PAD = 6;
+const HEAD = 27, PIGMENT = 9, DRUM_LANE = 16, PAD = 6;
 const DRUM_ROWS = { 37: 0, 70: 1, 36: 2 };
 const mod12 = n => ((n % 12) + 12) % 12;
 const css = (rgb, alpha = 1) => `rgba(${rgb[0] | 0},${rgb[1] | 0},${rgb[2] | 0},${alpha})`;
@@ -120,19 +120,19 @@ export class Ribbon {
       c.fillRect(Math.round(x), b % 4 === 0 ? 0 : HEAD, 1, H);
       // header: number, chord, lock
       const chord = plan.bar[b].chord, narrow = barW < 54;
-      c.font = '10px ui-monospace, Menlo, monospace'; c.fillStyle = 'rgba(255,255,255,0.34)'; c.textAlign = 'left';
-      if (!narrow || barW > 30) c.fillText(String(b + 1), x + 5, 12);
+      c.font = '10.5px ui-monospace, Menlo, monospace'; c.fillStyle = 'rgba(255,255,255,0.42)'; c.textAlign = 'left';
+      if (!narrow || barW > 30) c.fillText(String(b + 1), x + 5, 14);
       if (barW > 40) {
-        c.font = `${narrow ? 10.5 : 12}px -apple-system, "PingFang SC", system-ui, sans-serif`;
-        c.fillStyle = chord.chosen ? 'rgba(255,236,190,0.95)' : chord.borrowed ? 'rgba(190,214,255,0.95)' : 'rgba(236,231,220,0.82)';
+        c.font = `${narrow ? 11 : 13}px -apple-system, "PingFang SC", system-ui, sans-serif`;
+        c.fillStyle = chord.chosen ? 'rgba(255,236,190,0.98)' : chord.borrowed ? 'rgba(190,214,255,0.98)' : 'rgba(236,231,220,0.9)';
         c.textAlign = 'right';
-        c.fillText(chord.label, x + barW - (piece.bars[b].lock ? 19 : 6), 12);
+        c.fillText(chord.label, x + barW - (piece.bars[b].lock ? 21 : 6), 14);
       }
-      if (piece.bars[b].lock) this._lock(c, x + barW - 13, 6);
+      if (piece.bars[b].lock) this._lock(c, x + barW - 15, 7);
       const tweak = piece.bars[b];
       if (tweak.density || tweak.dyn !== 1) {
-        c.fillStyle = 'rgba(255,236,190,0.8)';
-        c.beginPath(); c.arc(x + (narrow ? barW / 2 : 22), 12, 1.6, 0, Math.PI * 2); c.fill();
+        c.fillStyle = 'rgba(255,236,190,0.9)';
+        c.beginPath(); c.arc(x + (narrow ? barW / 2 : 24), 14, 2, 0, Math.PI * 2); c.fill();
       }
     }
 
@@ -212,9 +212,9 @@ export class Ribbon {
   }
 
   _lock(c, x, y) {
-    c.strokeStyle = 'rgba(255,236,190,0.95)'; c.fillStyle = 'rgba(255,236,190,0.95)'; c.lineWidth = 1.3;
-    c.beginPath(); c.arc(x + 4, y + 4, 2.6, Math.PI, 0); c.stroke();
-    c.beginPath(); c.roundRect(x, y + 4, 8, 6.5, 1.5); c.fill();
+    c.strokeStyle = 'rgba(255,236,190,0.98)'; c.fillStyle = 'rgba(255,236,190,0.98)'; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(x + 5, y + 5, 3.2, Math.PI, 0); c.stroke();
+    c.beginPath(); c.roundRect(x, y + 5, 10, 8, 2); c.fill();
   }
 
   /** Called every frame. */

@@ -159,6 +159,7 @@ async function openPainting({ src, imageRef, title, stored = null, share = null,
     clean: (!stored && !share) || onShelf ? made.piece : null,      // "clean" = nothing here that the shelf does not already have
   });
   engine.setSolo(null);
+  ribbon.note = null;
   stage.setPainting(element, image, palette);
   tintFrom(palette); backdropFrom(element);
   setTool('listen');
@@ -245,7 +246,7 @@ function redo() {
 function clampSelection() {
   const bars = S.piece.bars.length;
   if (S.sel && S.sel.b >= bars) S.sel = null;
-  S.picked = null;
+  S.picked = null; ribbon.note = null;
 }
 
 function refresh() {
@@ -343,7 +344,10 @@ function chooseReading(type) {
     if (S.piece.reading.type === 'ripple') beginMode('origin');
     else { setReading({ type: 'ripple' }); toast('从最亮的地方荡开。再点一次「涟漪」可以自己选起点。'); }
   } else if (type === 'path') beginMode('path');
-  else if (S.piece.reading.type !== type) setReading({ type });
+  else if (S.piece.reading.type !== type) {
+    setReading({ type });
+    toast(`${READINGS[type].name}：${READINGS[type].hint}。换了读画的路，没留住的小节按新的路重新读了一遍。`);
+  }
 }
 
 function beginMode(mode) {
@@ -393,8 +397,15 @@ function showInvite() {
 function drawBarActions() {
   const box = $('barActions');
   box.replaceChildren();
-  if (!S.sel) { box.hidden = true; return; }
   box.hidden = false;
+  if (!S.sel) {
+    // The row keeps its place so the painting does not jump; until a bar is chosen it says what it is for.
+    const hint = document.createElement('span');
+    hint.className = 'hint';
+    hint.textContent = '点一下乐谱上的小节：把喜欢的留住，其余的换个说法、留白或换个和弦。';
+    box.appendChild(hint);
+    return;
+  }
   const bars = selBars(), plan = S.ctx.plan, single = bars.length === 1;
   const allLocked = bars.every(b => S.piece.bars[b].lock);
   const which = document.createElement('span');
@@ -762,7 +773,7 @@ const api = {
         if (event.role !== 'stroke' || engine.song.drums) stage.note(event.role, event.note, { mark: Boolean(event.mark) });
       }
       film.beat = beat;
-      stage.render({ play: Math.min(1, beat / total), active, grid: false, sel: null, focus: -1 }, dt);
+      stage.render({ play: Math.min(1, beat / total), active, live: active, grid: false, sel: null, focus: -1 }, dt);
       film.composer.paint(beat / total);
       return film.composer.canvas.toDataURL('image/jpeg', 0.93);
     },
@@ -852,7 +863,7 @@ function tick(now) {
     const range = S.hoverBar !== null && !S.sel ? { a: S.hoverBar, b: S.hoverBar } : S.sel;
     if (S.focusUntil && now > S.focusUntil) { S.focusRole = null; S.focusUntil = 0; }
     stage.render({
-      play: beat / total, active, grid: Boolean(S.mode),
+      play: beat / total, active, live: playing || Boolean(S.pointer), grid: Boolean(S.mode),
       sel: range && !playing ? [range.a / bars, (range.b + 1) / bars] : null,
       focus: S.focusRole ? (S.ctx.plan.roleCluster[S.focusRole] ?? -1) : -1,
     });

@@ -143,7 +143,7 @@ export function openNotes(api) {
     const castBody = el('tbody');
     for (const row of castRows(plan, piece, api.timbresNow())) {
       const tr = el('tr');
-      tr.innerHTML = `<td><span class="sw" style="background:rgb(${row.rgb.join(',')})"></span><b>${escapeHtml(row.name)}</b></td><td>${row.label}</td><td>${row.job}<br>${escapeHtml(row.timbreName)}</td><td>${row.why}</td>`;
+      tr.innerHTML = `<td><span class="sw" style="background:rgb(${row.rgb.join(',')})"></span><b>${escapeHtml(row.name)}</b></td><td class="keep">${row.label}</td><td class="keep">${row.job}<br>${escapeHtml(row.timbreName)}</td><td>${row.why}</td>`;
       castBody.appendChild(tr);
     }
     cast.appendChild(castBody); body.appendChild(cast);
@@ -161,7 +161,7 @@ export function openNotes(api) {
       const tr = el('tr', b === playing && api.engine.beat > 0 ? 'now' : '');
       const state = piece.bars[b].lock ? ' · 留住了' : Object.values(piece.hand).some(flags => flags[b]) ? ' · 你改过' : '';
       tr.innerHTML = `<td>${b + 1}</td><td>${here.map(({ p, share }) => `<span class="sw" style="background:rgb(${p.rgb.join(',')})"></span>${escapeHtml(p.name)} ${Math.round(share * 100)}%`).join('<br>')}</td>
-        <td><b>${escapeHtml(meta.chord.label)}</b><br>${meta.chord.degree} · ${FUNCTION_INFO[meta.chord.fn].name}</td><td>${escapeHtml(meta.chord.reason)}${meta.chord.tension ? '；' + meta.chord.tension : ''}${state}</td>`;
+        <td class="keep"><b>${escapeHtml(meta.chord.label)}</b><br>${meta.chord.degree} · ${FUNCTION_INFO[meta.chord.fn].name}</td><td>${escapeHtml(meta.chord.reason)}${meta.chord.tension ? '；' + meta.chord.tension : ''}${state}</td>`;
       tbody.appendChild(tr);
     });
     table.appendChild(tbody); body.appendChild(table);

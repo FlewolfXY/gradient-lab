@@ -23,7 +23,7 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uImage, uField, uCluster;
-uniform float uPlay, uDim, uCarry, uTime, uAspect, uBars, uGrid, uSelAmt, uFocusAmt, uFocusCluster, uRadius;
+uniform float uPlay, uDim, uCarry, uLive, uTime, uAspect, uBars, uGrid, uSelAmt, uFocusAmt, uFocusCluster, uRadius;
 uniform vec2 uSel, uSize;
 uniform vec4 uRipples[12];
 out vec4 outColor;
@@ -54,7 +54,8 @@ void main() {
   vec3 lit = col * (1.0 + 0.1 * trail);
   vec3 reading = mix(mix(waiting, lit, read), col, uCarry);
   vec3 outc = mix(col, reading, uDim);
-  outc += (col * 0.45 + vec3(0.1, 0.095, 0.08)) * front * uDim * (1.0 - uCarry);
+  // The front glows while the music moves and settles to a quiet line when paused.
+  outc += (col * 0.45 + vec3(0.1, 0.095, 0.08)) * front * uDim * (1.0 - uCarry) * (0.3 + 0.7 * uLive);
 
   // Faint bar lines, shown while choosing a reading or hovering the score.
   float barPos = tq * uBars;
@@ -64,8 +65,8 @@ void main() {
   // The bars you selected in the score, shown as the region of the painting they read.
   float inside = step(uSel.x, tq) * (1.0 - step(uSel.y, tq));
   float edge = 1.0 - smoothstep(0.0, fwidth(tq) * 1.6, min(abs(tq - uSel.x), abs(tq - uSel.y)));
-  outc = mix(outc, mix(outc * 0.5, outc * 1.08, inside), uSelAmt);
-  outc += vec3(1.0, 0.96, 0.88) * edge * uSelAmt * 0.6;
+  outc = mix(outc, mix(outc * 0.62, outc * 1.06, inside), uSelAmt);
+  outc += vec3(1.0, 0.96, 0.88) * edge * uSelAmt * 0.4;
 
   // One colour family alone: where this voice lives.
   float family = texture(uCluster, uv).r * 255.0;
@@ -150,7 +151,7 @@ export class Stage {
     this.image = null; this.element = null; this.aspect = 1;
     this.rect = { x: 0, y: 0, w: 1, h: 1 };
     this.sprites = []; this.ripples = []; this.rippleSlot = 0;
-    this.state = { dim: 0, carry: 0, grid: 0, selAmt: 0, focusAmt: 0 };
+    this.state = { dim: 0, carry: 0, grid: 0, selAmt: 0, focusAmt: 0, live: 0 };
     this.target = { dim: 0, grid: 0, sel: null, focus: -1 };
     this.sel = [0, 0]; this.focusCluster = -1; this.bars = 16; this.play = 0;
     this.last = performance.now(); this.clock = 0;
@@ -339,6 +340,7 @@ export class Stage {
     const s = this.state;
     s.dim = ease(s.dim, view.active ? 1 : 0, view.active ? 5 : 2.2, dt);
     s.carry = ease(s.carry, 0, 2.6, dt);
+    s.live = ease(s.live, (view.live ?? view.active) ? 1 : 0, 6, dt);
     s.grid = ease(s.grid, view.grid ? 1 : 0, 8, dt);
     s.selAmt = ease(s.selAmt, view.sel ? 1 : 0, 9, dt);
     s.focusAmt = ease(s.focusAmt, view.focus >= 0 ? 1 : 0, 9, dt);
@@ -367,7 +369,7 @@ export class Stage {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.textures.field); gl.uniform1i(u.uField, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.textures.cluster); gl.uniform1i(u.uCluster, 2);
     gl.uniform4fv(u.uRect, rect);
-    gl.uniform1f(u.uPlay, this.play); gl.uniform1f(u.uDim, s.dim); gl.uniform1f(u.uCarry, s.carry);
+    gl.uniform1f(u.uPlay, this.play); gl.uniform1f(u.uDim, s.dim); gl.uniform1f(u.uCarry, s.carry); gl.uniform1f(u.uLive, s.live);
     gl.uniform1f(u.uTime, this.clock); gl.uniform1f(u.uAspect, this.aspect); gl.uniform1f(u.uBars, this.bars);
     gl.uniform1f(u.uGrid, s.grid); gl.uniform1f(u.uSelAmt, s.selAmt); gl.uniform2fv(u.uSel, this.sel);
     gl.uniform1f(u.uFocusAmt, s.focusAmt); gl.uniform1f(u.uFocusCluster, this.focusCluster);
