@@ -34,3 +34,13 @@ export function shrinkToDataUrl(element, maxSide = 1280, quality = 0.86) {
   context.drawImage(element, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/jpeg', quality);
 }
+
+/** A small JPEG of the picture for shelf entries. */
+export function thumbnailDataUrl(element, maxSide = 360) {
+  const sw = element.naturalWidth || element.width, sh = element.naturalHeight || element.height;
+  const ratio = Math.min(1, maxSide / Math.max(sw, sh));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(sw * ratio)); canvas.height = Math.max(1, Math.round(sh * ratio));
+  canvas.getContext('2d').drawImage(element, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.78);
+}

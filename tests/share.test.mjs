@@ -10,7 +10,7 @@ const fresh = reading => createPiece(image, { imageRef: { kind: 'gallery', id: '
 function reopen(hash) {
   const share = decodeShare('#' + hash);
   assert.ok(share, 'the link decodes');
-  const made = createPiece(image, { imageRef: { kind: 'gallery', id: share.painting }, title: '蓝雾', reading: share.reading, music: share.music, world: share.world });
+  const made = createPiece(image, { imageRef: { kind: 'gallery', id: share.painting }, title: '蓝雾', reading: share.reading, music: share.music, world: share.world, lead: share.lead });
   return { share, ...applyShare(made.piece, made.ctx, share) };
 }
 
@@ -27,7 +27,7 @@ test('an untouched piece makes a short link that reproduces it', () => {
 
 test('a link carries every kind of edit', () => {
   let { piece, ctx } = fresh({ type: 'path', path: [[0.1, 0.9], [0.4, 0.3], [0.9, 0.5]], reverse: true });
-  ({ piece, ctx } = changeReading(piece, image, ctx.palette, { music: { mode: 'minor', tempo: 92 } }));
+  ({ piece, ctx } = changeReading(piece, image, ctx.palette, { music: { mode: 'minor', tempo: 92 }, lead: ctx.plan.roleCluster.mass }));
   piece = rerollBars(piece, ctx, [2, 3]);
   piece = rerollBars(piece, ctx, [3], ['lead']);
   piece = setBarLock(piece, [3], true);
@@ -47,6 +47,7 @@ test('a link carries every kind of edit', () => {
   assert.deepEqual(again.piece.cast, piece.cast);
   assert.deepEqual(again.piece.music, piece.music);
   assert.equal(again.piece.title, '雾里的三个人');
+  assert.equal(again.piece.lead, piece.lead);
   assert.equal(again.piece.world, 'ice');
   assert.equal(again.ctx.plan.tempo, 92);
 });

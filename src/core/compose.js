@@ -324,7 +324,7 @@ function accentBar(plan, b, variation, tweak) {
     for (let s = b * S; s < (b + 1) * S; s++) if (series[s] > series[top]) top = s;
     hits.push(top);
   }
-  const limit = clamp(2 + meta.accLevel + tweak.density, 1, 6);
+  const limit = clamp(1 + meta.accLevel + tweak.density, 1, 5);
   hits = hits.sort((p, q) => series[q] - series[p]).slice(0, limit).sort((p, q) => p - q);
   const { lo, hi } = plan.register.accent;
   const rub = rubbing(meta.chord);

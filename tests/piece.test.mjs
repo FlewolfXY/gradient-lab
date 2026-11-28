@@ -121,6 +121,29 @@ test('bar gestures: space, fullness, loudness and chords stay inside their bars'
   same(undone.piece.parts, piece.parts);
 });
 
+test('another colour can take the lead; kept bars stay, the rest is re-dealt', () => {
+  const { piece, ctx } = fresh();
+  const other = ctx.plan.roleCluster.mid;
+  const kept = setNotes(setBarLock(piece, [3], true), 'lead', 6, [{ t: 0, d: 2, p: 70, v: 90, x: 0.5, y: 0.5 }]);
+  const made = changeReading(addMark(kept, ctx, { x: 0.5, y: 0.5, role: 'accent' }), image, ctx.palette, { lead: other });
+  assert.equal(made.piece.lead, other);
+  assert.equal(made.ctx.plan.roleCluster.lead, other);
+  assert.deepEqual(made.piece.cast.find(p => p.role === 'lead').rgb, ctx.palette.clusters[other].rgb);
+  assert.equal(new Set(made.piece.cast.map(p => p.name)).size, made.piece.cast.length);
+  assert.notDeepEqual(made.piece.parts.lead[0], piece.parts.lead[0], 'the melody now follows another colour');
+  same(made.piece.parts.lead[3], piece.parts.lead[3]);
+  same(made.piece.parts.lead[6].map(n => n.p), [70]);
+  assert.ok(made.piece.marks.every(mark => made.ctx.plan.roles.includes(mark.role)));
+  // Stored and reopened, the choice is still there; handing it back restores the painting's own casting.
+  const reopened = openPiece(JSON.parse(JSON.stringify(made.piece)), image, ctx.palette);
+  assert.equal(reopened.piece.lead, other);
+  same(reopened.piece.parts, made.piece.parts);
+  const back = changeReading(made.piece, image, ctx.palette, { lead: null });
+  assert.equal(back.piece.lead, null);
+  same(back.piece.cast.map(p => p.rgb), piece.cast.map(p => p.rgb));
+  assert.equal(changeReading(piece, image, ctx.palette, { lead: 99 }).piece.lead, null, 'a family that does not exist is ignored');
+});
+
 test('changing the number of bars is a fresh reading', () => {
   const { piece, ctx } = fresh();
   const longer = changeReading(setBarLock(piece, [0], true), image, ctx.palette, { reading: { bars: 32 } });

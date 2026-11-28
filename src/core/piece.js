@@ -7,7 +7,7 @@
  * Every operation returns a new piece (the old one stays valid for undo).
  */
 import { clamp } from './rng.js';
-import { extractPalette } from './palette.js';
+import { extractPalette, recast } from './palette.js';
 import { buildField, slotStats, normalizeReading, arrivalAt, SLOTS_PER_BAR } from './field.js';
 import { makePlan, composeBar, ROLES } from './compose.js';
 import { SCALES } from './harmony.js';
@@ -25,9 +25,12 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 const emptyBar = () => ({ lock: false, density: 0, dyn: 1, chord: null });
 const mod12 = n => ((n % 12) + 12) % 12;
 
-/** Everything derived from the pixels and the piece's choices. Not stored. */
+/**
+ * Everything derived from the pixels and the piece's choices. Not stored.
+ * `palette` is the painting's own palette; a lead chosen by hand (`piece.lead`) re-deals the jobs on top of it.
+ */
 export function buildContext(image, piece, palette = null) {
-  palette ||= extractPalette(image);
+  palette = recast(palette || extractPalette(image), piece.lead);
   const field = buildField(image, piece.reading);
   const stats = slotStats(image, palette, field, piece.reading.bars);
   const plan = makePlan(image, palette, stats, piece.music, piece.bars);
@@ -44,7 +47,7 @@ function castFrom(palette, previous = []) {
 }
 
 /** A fresh piece for a painting: read it, cast the band, write every bar. */
-export function createPiece(image, { imageRef, title = '未命名', reading = {}, music = {}, world = 'native' } = {}, palette = null) {
+export function createPiece(image, { imageRef, title = '未命名', reading = {}, music = {}, world = 'native', lead = null } = {}, palette = null) {
   const normalReading = normalizeReading(reading);
   let piece = {
     format: PIECE_FORMAT, version: PIECE_VERSION, arranger: ARRANGER_VERSION,
@@ -52,11 +55,12 @@ export function createPiece(image, { imageRef, title = '未命名', reading = {}
     image: imageRef || { kind: 'gallery', id: '' },
     reading: normalReading,
     music: { tonicPc: music.tonicPc ?? null, mode: music.mode ?? null, tempo: music.tempo ?? null, seed: music.seed ?? image.hash },
-    world: WORLDS.includes(world) ? world : 'native',
+    world: WORLDS.includes(world) ? world : 'native', lead: Number.isInteger(lead) ? lead : null,
     cast: [], bars: Array.from({ length: normalReading.bars }, emptyBar), vary: {}, parts: {}, hand: {}, marks: [],
   };
   const ctx = buildContext(image, piece, palette);
   piece.reading = ctx.field.reading;
+  piece.lead = ctx.palette.lead ?? null;
   piece.cast = castFrom(ctx.palette);
   piece = writeBars(piece, ctx, { force: true });
   return { piece: withInfo(piece, ctx), ctx };
@@ -179,16 +183,24 @@ export function remapPitch(pitch, from, to) {
  * Change how the painting is read (path, bars) or the musical choices (key, tempo, seed).
  * Bars you locked or edited keep their notes; a new key carries them along by scale degree.
  * Changing the number of bars is a fresh reading: everything is rewritten.
+ * `lead` puts another colour family in the lead (an index into the palette; null = let the painting decide).
  */
-export function changeReading(piece, image, palette, { reading, music } = {}) {
+export function changeReading(piece, image, palette, { reading, music, lead } = {}) {
   const oldKey = { tonicPc: piece.info?.tonicPc, mode: piece.info?.mode };
   const nextReading = reading ? normalizeReading({ ...piece.reading, ...reading }) : piece.reading;
   const nextMusic = music ? { ...piece.music, ...music } : piece.music;
   const resized = nextReading.bars !== piece.bars.length;
   let next = { ...piece, reading: nextReading, music: nextMusic };
+  if (lead !== undefined) next.lead = Number.isInteger(lead) ? lead : null;
   if (resized) next = { ...next, bars: Array.from({ length: nextReading.bars }, emptyBar), parts: {}, hand: {}, vary: {} };
   const ctx = buildContext(image, next, palette);
   next.reading = ctx.field.reading;
+  if (lead !== undefined) {
+    next.lead = ctx.palette.lead ?? null;
+    next.cast = castFrom(ctx.palette, next.cast);
+    // Voices that no longer exist leave with their notes; marks follow their voice or fall back to the lead.
+    next.marks = next.marks.map(mark => (ctx.plan.roles.includes(mark.role) ? mark : { ...mark, role: 'lead' }));
+  }
   const newKey = { tonicPc: ctx.plan.tonicPc, mode: ctx.plan.mode };
   if (!resized && Number.isInteger(oldKey.tonicPc) && (oldKey.tonicPc !== newKey.tonicPc || oldKey.mode !== newKey.mode)) {
     const parts = { ...next.parts };
@@ -316,6 +328,7 @@ export function normalizePiece(input) {
       seed: Number.isFinite(music.seed) ? music.seed >>> 0 : 0,
     },
     world: WORLDS.includes(input.world) ? input.world : 'native',
+    lead: Number.isInteger(input.lead) && input.lead >= 0 && input.lead < 8 ? input.lead : null,
     cast, bars, vary, parts, hand, marks, ...(info ? { info } : {}),
   };
 }
@@ -328,6 +341,7 @@ export function openPiece(input, image, palette = null) {
   let piece = normalizePiece(input);
   const ctx = buildContext(image, piece, palette);
   piece.reading = ctx.field.reading;
+  piece.lead = ctx.palette.lead ?? null;
   piece.cast = castFrom(ctx.palette, piece.cast);
   const complete = ctx.plan.roles.every(role => piece.parts[role]?.length === piece.bars.length);
   if (!complete) piece = writeBars(piece, ctx);

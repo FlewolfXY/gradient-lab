@@ -2,7 +2,7 @@
 import { Stage } from '../stage/stage.js';
 import { Engine } from '../audio/engine.js';
 import { resolveTimbres } from '../audio/voices.js';
-import { loadImageElement, analyzeElement, shrinkToDataUrl } from './images.js';
+import { loadImageElement, analyzeElement, shrinkToDataUrl, thumbnailDataUrl } from './images.js';
 import { extractPalette } from '../core/palette.js';
 import { READINGS, arrivalAt } from '../core/field.js';
 import { chordChoices, pitchName, FUNCTION_INFO } from '../core/harmony.js';
@@ -15,6 +15,7 @@ import { Ribbon } from './ribbon.js';
 import { renderBand, hitDot } from './band.js';
 import { explainBar, tempoWord, formatTime, escapeHtml } from './explain.js';
 import { openGallery, openShelf, openTake, openNotes } from './panels.js';
+import { videoComposer } from './exporters.js';
 import * as db from '../store/db.js';
 
 export const GALLERY = [
@@ -102,14 +103,37 @@ const totalBeats = () => S.piece.bars.length * 4;
 const selBars = () => (S.sel ? Array.from({ length: S.sel.b - S.sel.a + 1 }, (_, k) => S.sel.a + k) : []);
 const currentTitle = () => S.piece?.title || '';
 
+// ---------- never lose work ----------
+
+/** Has anything been done to this piece that a fresh reading would not give back? */
+function touched(piece) {
+  return piece.marks.length > 0 || piece.bars.some(bar => bar.lock || bar.density || bar.dyn !== 1 || bar.chord)
+    || Object.values(piece.hand).some(flags => flags.some(Boolean)) || Object.values(piece.vary).some(values => values.some(Boolean))
+    || piece.cast.some(player => player.mute || player.volume !== 1 || player.timbre) || piece.reading.type === 'path';
+}
+
+/**
+ * Before another painting takes the stage: if the outgoing piece carries work that is not on the shelf,
+ * keep a copy there automatically. Returns the title that was kept, or null.
+ */
+async function keepOutgoing() {
+  if (!S.piece || S.piece === S.clean || !(S.past.length || touched(S.piece))) return null;
+  try {
+    await db.keepAutomatically({ piece: S.piece, image: S.piece.image.kind === 'upload' ? S.src : null, thumb: thumbnailDataUrl(S.element) });
+    return S.piece.title;
+  } catch { return null; }
+}
+
 // ---------- opening a painting ----------
 
 /**
  * @param options {src, imageRef, title, stored?: piece JSON, share?: decoded link}
  */
-async function openPainting({ src, imageRef, title, stored = null, share = null, quiet = false }) {
+async function openPainting({ src, imageRef, title, stored = null, share = null, quiet = false, onShelf = false }) {
   const token = ++S.loadToken;
   engine.stop();
+  const kept = await keepOutgoing();
+  if (token !== S.loadToken) return false;
   $('playBtn').disabled = true;
   $('frame').classList.remove('ready');
   let element;
@@ -121,7 +145,7 @@ async function openPainting({ src, imageRef, title, stored = null, share = null,
     palette = extractPalette(image);
     if (stored) made = openPiece(stored, image, palette);
     else {
-      made = createPiece(image, { imageRef, title, reading: share?.reading || { type: 'ripple' }, music: share?.music || {}, world: share?.world }, palette);
+      made = createPiece(image, { imageRef, title, reading: share?.reading || { type: 'ripple' }, music: share?.music || {}, world: share?.world, lead: share?.lead }, palette);
       if (share) made = applyShare(made.piece, made.ctx, share);
     }
   } catch (error) {
@@ -132,6 +156,7 @@ async function openPainting({ src, imageRef, title, stored = null, share = null,
     image, element, src, palette, piece: made.piece, ctx: made.ctx, past: [], future: [], coalesce: null,
     sel: null, picked: null, hoverBar: null, focusRole: null, mode: null, activeRole: 'lead',
     fresh: !stored && !share, played: false, solo: null, lastBar: -1, lastBeat: 0, rolePicked: false,
+    clean: (!stored && !share) || onShelf ? made.piece : null,      // "clean" = nothing here that the shelf does not already have
   });
   engine.setSolo(null);
   stage.setPainting(element, image, palette);
@@ -146,7 +171,8 @@ async function openPainting({ src, imageRef, title, stored = null, share = null,
   showInvite();
   saveSoon();
   if (!quiet) announce();
-  return true;
+  if (kept) toast(`刚才那首《${kept}》有你的改动，已替你留在小曲集里。`, { ms: 5200 });
+  return { kept };
 }
 
 function announce() {
@@ -171,20 +197,21 @@ export async function openFile(file) {
     const dataUrl = shrinkToDataUrl(original);
     const title = (file.name.replace(/\.[^.]+$/, '') || '我的画').slice(0, 120);
     history.replaceState(null, '', location.pathname + location.search);
-    if (await openPainting({ src: dataUrl, imageRef: { kind: 'upload', name: title }, title })) toast('这张画只在你的设备上读，不会上传。');
+    const opened = await openPainting({ src: dataUrl, imageRef: { kind: 'upload', name: title }, title });
+    if (opened && !opened.kept) toast('这张画只在你的设备上读，不会上传。');
   } catch (error) { toast(error.message, { error: true }); } finally { URL.revokeObjectURL(url); }
 }
 
-/** Open something from the shelf or a project file: {piece, image: dataUrl|null}. */
-export async function openStored(entry) {
+/** Open the saved session, a shelf entry or a project file: {piece, image: dataUrl|null}. */
+export async function openStored(entry, { onShelf = false } = {}) {
   const piece = entry.piece;
   if (piece.image?.kind === 'upload') {
     if (!entry.image) { toast('这份小曲缺少它的画，无法打开', { error: true }); return false; }
-    return openPainting({ src: entry.image, imageRef: piece.image, title: piece.title, stored: piece });
+    return openPainting({ src: entry.image, imageRef: piece.image, title: piece.title, stored: piece, onShelf });
   }
   const gallery = GALLERY.find(p => p.id === piece.image?.id);
   if (!gallery) { toast('这份小曲用的画不在画廊里了', { error: true }); return false; }
-  return openPainting({ src: gallery.file, imageRef: piece.image, title: piece.title, stored: piece });
+  return openPainting({ src: gallery.file, imageRef: piece.image, title: piece.title, stored: piece, onShelf });
 }
 
 // ---------- changing the piece ----------
@@ -258,6 +285,15 @@ function drawBand() {
       commit(setCast(S.piece, role, { timbre: id }));
       const lead = S.piece.parts[role]?.find(notes => notes.length)?.[0];
       if (lead) unlock().then(() => engine.touch(role, lead, 0.6));
+    },
+    lead: role => {
+      // Put another colour in the lead (null hands the choice back to the painting).
+      const player = S.piece.cast.find(p => p.role === role);
+      let made;
+      try { made = changeReading(S.piece, S.image, S.palette, { lead: role === null ? null : S.ctx.plan.roleCluster[role] }); } catch (error) { toast(error.message, { error: true }); return; }
+      S.picked = null;
+      commit(made.piece, made.ctx);
+      toast(role === null ? '主角交还给画来决定。' : `现在由「${player.name}」唱主旋律，其余的颜色重新分了工。留住和亲手改过的小节没有动。`, { ms: 5200 });
     },
     focus: role => { S.focusRole = role; S.focusUntil = 0; },
     pick: role => {
@@ -508,7 +544,7 @@ function setTool(tool) {
 
 function roleAt(x, y) {
   if (S.paintVoice !== 'auto') return S.paintVoice;
-  const { image, palette } = S;
+  const { image } = S, palette = S.ctx.palette;
   const px = Math.round(x * (image.w - 1)), py = Math.round(y * (image.h - 1));
   return palette.clusterRole[palette.map[py * image.w + px]] || 'lead';
 }
@@ -561,7 +597,7 @@ frame.addEventListener('pointerdown', async event => {
     // The very first touch of a new painting chooses where the music starts from.
     if (S.fresh && S.piece.reading.type === 'ripple') {
       const made = changeReading(S.piece, S.image, S.palette, { reading: { focus: [x, y] } });
-      S.piece = made.piece; S.ctx = made.ctx; S.fresh = true;
+      S.piece = made.piece; S.ctx = made.ctx; S.fresh = true; S.clean = made.piece;
       refresh(); saveSoon();
     }
     stage.ripple(x, y, 1);
@@ -710,7 +746,28 @@ const api = {
   get state() { return S; }, engine, stage, ribbon, GALLERY, toast, showPopover, openGalleryPainting, openFile, openStored, commit, currentTitle,
   rename: title => { commit({ ...S.piece, title: String(title).slice(0, 120) || '未命名', updatedAt: Date.now() }, S.ctx, 'rename'); },
   setBusy: busy => { S.busy = busy; },
+  markKept: () => { S.clean = S.piece; },
   setFrameHook: hook => { S.frameHook = hook; },
+  /**
+   * Frame-by-frame rendering for tools/film.mjs: the stage is stepped with a fixed time step instead of the
+   * wall clock, so a film is smooth however slow the machine is. begin() → frame(beat, dt) … → end().
+   */
+  film: {
+    begin() { engine.stop(); S.film = { composer: videoComposer(api), beat: -1 }; stage.sprites.length = 0; stage.state.dim = 0; return S.film.composer.canvas.width + 'x' + S.film.composer.canvas.height; },
+    frame(beat, dt, active = true) {
+      const total = engine.total, film = S.film;
+      for (const event of engine.song.events) {
+        if (event.beat <= film.beat) continue;
+        if (event.beat > beat) break;
+        if (event.role !== 'stroke' || engine.song.drums) stage.note(event.role, event.note, { mark: Boolean(event.mark) });
+      }
+      film.beat = beat;
+      stage.render({ play: Math.min(1, beat / total), active, grid: false, sel: null, focus: -1 }, dt);
+      film.composer.paint(beat / total);
+      return film.composer.canvas.toDataURL('image/jpeg', 0.93);
+    },
+    end() { S.film = null; },
+  },
   timbresNow,
 };
 $('openGallery').addEventListener('click', () => openGallery(api));
@@ -781,7 +838,7 @@ document.addEventListener('paste', event => {
 
 let timeStamp = 0;
 function tick(now) {
-  if (S.piece && !document.hidden) {
+  if (S.piece && !document.hidden && !S.film) {
     const beat = engine.beat, total = engine.total, playing = engine.playing;
     if (playing && beat < S.lastBeat - 2) stage.wrap();
     S.lastBeat = beat;
@@ -823,11 +880,23 @@ async function start() {
   ribbon.resize();
   requestAnimationFrame(tick);
   const share = decodeShare(location.hash);
-  if (share && GALLERY.some(p => p.id === share.painting)) {
-    if (await openGalleryPainting(share.painting, { share })) { if (share.stale) toast('这条链接来自旧版的读法，声音可能和当时略有不同。'); return; }
-  }
   let session = null;
   try { session = await db.getSession(); } catch { /* storage unavailable: start fresh */ }
+  if (share && GALLERY.some(p => p.id === share.painting)) {
+    // A link takes the stage; whatever was being worked on here goes to the shelf first.
+    let kept = null;
+    try {
+      if (session?.piece && touched(session.piece)) {
+        const thumb = session.image || GALLERY.find(p => p.id === session.piece.image?.id)?.file;
+        if (thumb) { await db.keepAutomatically({ piece: session.piece, image: session.image || null, thumb }); kept = session.piece.title; }
+      }
+    } catch { /* the link still opens */ }
+    if (await openGalleryPainting(share.painting, { share })) {
+      if (kept) toast(`打开了链接里的小曲。你之前的《${kept}》已留在小曲集里。`, { ms: 6000 });
+      else if (share.stale) toast('这条链接来自旧版的读法，声音可能和当时略有不同。');
+      return;
+    }
+  }
   if (session?.piece) {
     try {
       if (await openStored(session)) {

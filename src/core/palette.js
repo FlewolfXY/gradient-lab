@@ -144,8 +144,17 @@ export function extractPalette(image, { maxColors = 5 } = {}) {
   return { clusters, map, ...assignRoles(clusters) };
 }
 
-/** Give each colour family the job a painter would give it. One family may hold two jobs in tiny palettes. */
-export function assignRoles(clusters) {
+/** The same palette with another colour family in the lead; the other jobs are dealt again among the rest. */
+export function recast(palette, lead) {
+  if (!Number.isInteger(lead) || lead < 0 || lead >= palette.clusters.length) return palette;
+  return { ...palette, ...assignRoles(palette.clusters, lead), lead };
+}
+
+/**
+ * Give each colour family the job a painter would give it. One family may hold two jobs in tiny palettes.
+ * @param chosenLead index of a family the user put in the lead (optional)
+ */
+export function assignRoles(clusters, chosenLead = null) {
   const free = new Set(clusters.map(c => c.index));
   const take = (role, cluster) => {
     if (!cluster) return null;
@@ -160,9 +169,9 @@ export function assignRoles(clusters) {
   // 主角: the lightest family. When that is a large backdrop, the eye-catching family in front of it.
   const lightest = best(clusters, c => c.lab[0]);
   const backdrop = lightest.share > 0.45 && clusters.length > 1;
-  const lead = take('lead', backdrop
+  const lead = take('lead', clusters[chosenLead] ?? (backdrop
     ? best(clusters.filter(c => c !== lightest), c => c.focus * Math.sqrt(c.share))
-    : lightest);
+    : lightest));
   players.push(lead);
   // 底色: the darkest of the rest; in a two-colour picture one family does both low jobs.
   const ground = take('ground', best(pool(), c => -c.lab[0])) || { ...lead, id: 'ground', role: 'ground' };

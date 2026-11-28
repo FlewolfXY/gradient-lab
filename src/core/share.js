@@ -34,6 +34,7 @@ export function encodeShare(piece, galleryTitle = '') {
     w: piece.world,
   };
   if (piece.title && piece.title !== galleryTitle) data.t = piece.title;
+  if (Number.isInteger(piece.lead)) data.l = piece.lead;
   const cast = {};
   for (const player of piece.cast) if (player.volume !== 1 || player.mute || player.timbre) cast[player.role] = [r3(player.volume), player.mute ? 1 : 0, player.timbre];
   if (Object.keys(cast).length) data.c = cast;
@@ -79,6 +80,7 @@ export function decodeShare(hash) {
     },
     world: WORLDS.includes(data.w) ? data.w : 'native',
     title: typeof data.t === 'string' ? data.t.slice(0, 120) : null,
+    lead: Number.isInteger(data.l) && data.l >= 0 && data.l < 8 ? data.l : null,
     cast: {}, bars: {}, vary: {}, hand: {}, marks: [],
   };
   if (isObject(data.c)) for (const role of ROLES) {

@@ -4,6 +4,7 @@ import { READINGS } from '../core/field.js';
 import { FUNCTION_INFO } from '../core/harmony.js';
 import { SOUND_WORLDS } from '../audio/voices.js';
 import { explainPiece, castRows, escapeHtml, formatTime } from './explain.js';
+import { thumbnailDataUrl } from './images.js';
 import { download, safeName, midiBytes, wavBlob, shareUrl, projectBlob, readProject, postcardBlob, recordVideo, videoSupport } from './exporters.js';
 
 const sheet = () => document.getElementById('sheet');
@@ -49,14 +50,6 @@ export function openGallery(api) {
 
 // ---------- the shelf ----------
 
-function thumbOf(element) {
-  const canvas = document.createElement('canvas');
-  const ratio = Math.min(1, 360 / Math.max(element.naturalWidth, element.naturalHeight));
-  canvas.width = Math.round(element.naturalWidth * ratio); canvas.height = Math.round(element.naturalHeight * ratio);
-  canvas.getContext('2d').drawImage(element, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.78);
-}
-
 export function openShelf(api) {
   const draw = async () => {
     const S = api.state;
@@ -70,11 +63,12 @@ export function openShelf(api) {
       input.addEventListener('change', () => api.rename(input.value.trim()));
       field.appendChild(input);
       body.appendChild(field);
-      const existing = entries.find(entry => entry.id === S.piece.id);
+      const existing = entries.find(entry => entry.id === S.piece.id && !entry.auto);
       const save = async asCopy => {
         const piece = asCopy ? { ...S.piece, id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, createdAt: Date.now() } : S.piece;
         try {
-          await db.savePiece({ id: piece.id, piece, image: piece.image.kind === 'upload' ? S.src : null, thumb: thumbOf(S.element), savedAt: Date.now() });
+          await db.savePiece({ id: piece.id, piece, image: piece.image.kind === 'upload' ? S.src : null, thumb: thumbnailDataUrl(S.element), savedAt: Date.now() });
+          if (!asCopy) api.markKept();
           api.toast(asCopy ? '另存了一份。原来那首没有变。' : existing ? '已更新小曲集里的这一首。' : '收进小曲集了。它只存在这台设备的浏览器里。');
           draw();
         } catch (error) { api.toast(error.message, { error: true }); }
@@ -90,8 +84,8 @@ export function openShelf(api) {
         const piece = entry.piece, item = el('div', 'thumb' + (entry.id === S.piece.id ? ' active' : ''));
         item.tabIndex = 0; item.setAttribute('role', 'button');
         const info = piece.info ? `${piece.info.key} · ${piece.info.tempo}` : '';
-        item.innerHTML = `<img src="${entry.thumb}" alt="" loading="lazy"><span>${escapeHtml(piece.title)}<small>${escapeHtml(info)} · ${READINGS[piece.reading.type]?.name || ''} · ${new Date(entry.savedAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}</small></span>`;
-        const open = async () => { sheet().close(); if (await api.openStored(entry)) api.toast(`打开了《${piece.title}》。`); };
+        item.innerHTML = `<img src="${entry.thumb}" alt="" loading="lazy"><span>${escapeHtml(piece.title)}<small>${entry.auto ? '自动留下的 · ' : ''}${escapeHtml(info)} · ${READINGS[piece.reading.type]?.name || ''} · ${new Date(entry.savedAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}</small></span>`;
+        const open = async () => { sheet().close(); const opened = await api.openStored(entry, { onShelf: true }); if (opened && !opened.kept) api.toast(`打开了《${piece.title}》。`); };
         item.addEventListener('click', open);
         item.addEventListener('keydown', event => { if (event.key === 'Enter') open(); });
         const remove = el('button', 'x'); remove.textContent = '×'; remove.title = '从小曲集删除'; remove.setAttribute('aria-label', `删除《${piece.title}》`);
@@ -125,7 +119,8 @@ export function openShelf(api) {
     try {
       const entry = await readProject(file);
       sheet().close();
-      if (await api.openStored(entry)) api.toast(`打开了《${entry.piece.title}》。想留在这台设备上，记得收进小曲集。`);
+      const opened = await api.openStored(entry);
+      if (opened && !opened.kept) api.toast(`打开了《${entry.piece.title}》。想留在这台设备上，记得收进小曲集。`);
     } catch (error) { api.toast(error.message, { error: true }); }
   };
   draw();

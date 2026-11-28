@@ -118,6 +118,7 @@ body::after { content: ""; position: fixed; inset: 0; pointer-events: none; back
 .player .mix input { flex: 1; min-width: 0; }
 .player .solo { width: 24px; height: 18px; border-radius: 5px; font-size: 10.5px; color: var(--faint); border: 1px solid var(--line); }
 .player .solo.active { background: var(--tint); color: var(--tint-ink); border-color: transparent; }
+.player .solo.star { margin-right: -3px; }
 .band-note { margin: 2px 6px 0; font-size: 11.5px; line-height: 1.6; color: var(--faint); }
 
 input[type="range"] { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; }
@@ -163,7 +164,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 0; bo
 .act.quiet { border-color: var(--line); color: var(--muted); background: none; }
 
 .ribbon-wrap { position: relative; border-radius: var(--radius); border: 1px solid var(--line); background: rgba(10, 11, 15, 0.62); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); overflow: hidden; }
-#ribbon { display: block; width: 100%; height: 132px; touch-action: pan-y; cursor: default; outline-offset: -2px; }
+#ribbon { display: block; width: 100%; height: 132px; touch-action: none; cursor: default; outline-offset: -2px; }
 
 /* ---------- sheets, popovers, toast ---------- */
 .sheet { margin: 0 0 0 auto; width: min(440px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; padding: 0; border: 0; border-left: 1px solid var(--line); background: var(--panel-solid); color: var(--text); box-shadow: -30px 0 80px rgba(0, 0, 0, 0.5); }

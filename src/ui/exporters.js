@@ -179,14 +179,11 @@ export function videoSupport() {
 }
 
 /**
- * Records one pass of the piece in real time from the live stage.
- * @param api the app (state, engine, stage)  @param hooks {onProgress(0–1), signal: AbortSignal}
+ * The picture a video is made of: the room, the live painting with its light, title, pigment strip, progress.
+ * `paint(progress)` must be called right after the stage has rendered a frame.
  */
-export async function recordVideo(api, { onProgress = () => {}, signal = null } = {}) {
-  const support = videoSupport();
-  if (!support) throw new Error('这个浏览器不能录制视频，可以改用声音或明信片');
-  const { engine, stage } = api, S = api.state, { piece, ctx, element } = S;
-  await engine.unlock();
+export function videoComposer(api) {
+  const { stage } = api, { piece, ctx, element } = api.state;
   const aspect = stage.aspect, W = 1080, side = 64;
   const pictureW = W - side * 2, pictureH = Math.round(Math.min(1340, pictureW / aspect)), drawW = Math.min(pictureW, pictureH * aspect);
   const H = Math.ceil((side + pictureH + 190) / 2) * 2;
@@ -207,18 +204,30 @@ export async function recordVideo(api, { onProgress = () => {}, signal = null } 
   sc.textAlign = 'right'; sc.fillStyle = 'rgba(236,231,220,0.4)'; sc.font = `500 17px ${SANS}`;
   sc.fillText('GRADIENT LAB', W - side, py + pictureH + 132);
   pigmentStrip(sc, ctx, side, py + pictureH + 22, pictureW, 16);
-
-  const total = engine.total;
-  const paint = () => {
+  const paint = progress => {
     c.drawImage(still, 0, 0);
     // The live stage, glow included: copy the painting plus a margin for light that spills past the frame.
     const r = stage.rect, d = stage.dpr, spill = 0.1;
     const sx = (r.x - r.w * spill) * d, sy = (r.y - r.h * spill) * d, sw = r.w * (1 + spill * 2) * d, sh = r.h * (1 + spill * 2) * d;
     c.drawImage(stage.canvas, sx, sy, sw, sh, px - drawW * spill, py - pictureH * spill, drawW * (1 + spill * 2), pictureH * (1 + spill * 2));
-    const at = Math.min(1, engine.beat / total);
     c.fillStyle = 'rgba(255,250,235,0.95)';
-    c.fillRect(side + at * pictureW - 1, py + pictureH + 18, 2, 24);
+    c.fillRect(side + Math.min(1, Math.max(0, progress)) * pictureW - 1, py + pictureH + 18, 2, 24);
   };
+  return { canvas, paint };
+}
+
+/**
+ * Records one pass of the piece in real time from the live stage.
+ * @param api the app (state, engine, stage)  @param hooks {onProgress(0–1), signal: AbortSignal}
+ */
+export async function recordVideo(api, { onProgress = () => {}, signal = null } = {}) {
+  const support = videoSupport();
+  if (!support) throw new Error('这个浏览器不能录制视频，可以改用声音或明信片');
+  const { engine } = api;
+  await engine.unlock();
+  const { canvas, paint: compose } = videoComposer(api);
+  const total = engine.total;
+  const paint = () => compose(engine.beat / total);
 
   const stream = canvas.captureStream(30);
   for (const track of engine.captureStream().getAudioTracks()) stream.addTrack(track);

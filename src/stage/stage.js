@@ -330,9 +330,10 @@ export class Stage {
   /**
    * Draw one frame.
    * @param view {{play: 0–1, active: boolean, grid: boolean, sel: [t0,t1]|null, focus: clusterIndex|-1}}
+   * @param step seconds since the previous frame; omitted = wall clock (a fixed step renders film frames)
    */
-  render(view) {
-    const now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000);
+  render(view, step = null) {
+    const now = performance.now(), dt = step ?? Math.min(0.1, (now - this.last) / 1000);
     this.last = now; this.clock += dt;
     this.play = view.play;
     const s = this.state;

@@ -55,26 +55,31 @@ export function renderBand(root, { piece, timbres, solo, activeRole }, handlers)
       <button class="dot" title="${player.mute ? '让它回来' : '让它休息'}" aria-label="${escapeHtml(player.name)}：${player.mute ? '已静音，点一下恢复' : '点一下静音'}" aria-pressed="${player.mute}"></button>
       <button class="who" title="看看这个颜色住在画的哪里"><b>${escapeHtml(player.name)}</b><small>${info.label} · ${info.job}</small></button>
       ${stroke ? '<span></span>' : `<button class="timbre" aria-haspopup="menu">${escapeHtml(timbreName)}</button>`}
-      <div class="mix"><input type="range" min="0" max="150" value="${Math.round(player.volume * 100)}" aria-label="${escapeHtml(player.name)}的音量"><button class="solo${solo === player.role ? ' active' : ''}" title="只听它" aria-pressed="${solo === player.role}">独</button></div>`;
+      <div class="mix"><input type="range" min="0" max="150" value="${Math.round(player.volume * 100)}" aria-label="${escapeHtml(player.name)}的音量">${
+  stroke ? '' : player.role === 'lead'
+    ? (piece.lead !== null ? '<button class="solo star active" data-lead="" title="主角是你选的。点一下交还给画来决定">主</button>' : '')
+    : '<button class="solo star" data-lead="1" title="让这个颜色当主角，唱主旋律">主</button>'
+}<button class="solo${solo === player.role ? ' active' : ''}" data-solo title="只听它" aria-pressed="${solo === player.role}">独</button></div>`;
     row.querySelector('.dot').addEventListener('click', () => handlers.mute(player.role));
     const who = row.querySelector('.who');
     who.addEventListener('click', () => {
       handlers.pick(player.role);
       // Small screens have no room for the fader row: tapping the name opens it.
-      if (getComputedStyle(row.querySelector('.mix')).display === 'none') handlers.popover(row, panel => mixerPopover(panel, player, timbres, solo, handlers));
+      if (getComputedStyle(row.querySelector('.mix')).display === 'none') handlers.popover(row, panel => mixerPopover(panel, player, timbres, solo, handlers, piece));
     });
     row.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') handlers.focus(player.role); });
     row.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') handlers.focus(null); });
     const slider = row.querySelector('input');
     slider.addEventListener('input', () => handlers.volume(player.role, slider.value / 100, false));
     slider.addEventListener('change', () => handlers.volume(player.role, slider.value / 100, true));
-    row.querySelector('.solo').addEventListener('click', () => handlers.solo(player.role));
+    row.querySelector('[data-solo]').addEventListener('click', () => handlers.solo(player.role));
+    row.querySelector('[data-lead]')?.addEventListener('click', event => handlers.lead(event.currentTarget.dataset.lead ? player.role : null));
     row.querySelector('.timbre')?.addEventListener('click', e => handlers.popover(e.currentTarget, panel => timbreMenu(panel, player, timbres, handlers)));
     root.appendChild(row);
   }
   const note = document.createElement('p');
   note.className = 'band-note';
-  note.textContent = '光扫到哪种颜色，哪件乐器就响；颜色越多，声音越近。点圆点让它休息，点名字看它住在画的哪里。';
+  note.textContent = '光扫到哪种颜色，哪件乐器就响；颜色越多，声音越近。点圆点让它休息，点名字看它住在画的哪里，点「主」让它来唱主旋律。';
   root.appendChild(note);
 }
 
@@ -94,7 +99,7 @@ function timbreMenu(panel, player, timbres, handlers) {
   }
 }
 
-function mixerPopover(panel, player, timbres, solo, handlers) {
+function mixerPopover(panel, player, timbres, solo, handlers, piece) {
   const stroke = player.role === 'stroke';
   const info = stroke ? { label: '笔触', job: '节奏' } : ROLE_INFO[player.role];
   panel.innerHTML = `<h5>${escapeHtml(player.name)} · ${info.label} · ${info.job}</h5>
@@ -111,6 +116,8 @@ function mixerPopover(panel, player, timbres, solo, handlers) {
   };
   add(player.mute ? '让它回来' : '让它休息', '静音', () => handlers.mute(player.role), player.mute);
   add('只听它', '独奏', () => handlers.solo(player.role), solo === player.role);
+  if (!stroke && player.role !== 'lead') add('让它当主角', '唱主旋律', () => handlers.lead(player.role));
+  if (player.role === 'lead' && piece.lead !== null) add('主角交还给画', '听画的', () => handlers.lead(null));
   if (!stroke) {
     const heading = document.createElement('h5');
     heading.textContent = '换一件乐器';

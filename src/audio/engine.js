@@ -128,14 +128,32 @@ function fire(ac, input, role, timbre, note, time, seconds, drums = true) {
   return playTimbre(ac, pan, timbre, { f: 440 * Math.pow(2, (note.p - 69) / 12), t: time, d: seconds, v: velocityCurve(note.v) });
 }
 
+// A player's hands are never perfectly on the grid. Offsets are a fixed function of the note, so a piece
+// sounds the same every time it is played or exported.
+const LOOSENESS = { lead: 0.007, mid: 0.005, accent: 0.009, mass: 0, ground: 0.002, stroke: 0.003 };
+function humanize(role, note, index) {
+  let h = Math.imul((Math.round(note.beat * 96) + 1) * 2654435761, (note.p + 7) * 40503) >>> 0;
+  h ^= h >>> 15;
+  const spread = (((h % 2001) / 1000) - 1) * (LOOSENESS[role] ?? 0.004);
+  // Chords are rolled from the bottom, like fingers across strings.
+  return role === 'mass' ? index * 0.014 : spread;
+}
+
 /** The piece as the transport needs it. */
 function prepare(piece, ctx) {
   const tracks = flatten(piece, ctx);
   const marks = tracks.marks || [];
   delete tracks.marks;
   const events = [];
-  for (const [role, notes] of Object.entries(tracks)) for (const note of notes) events.push({ role, note, beat: note.beat });
-  marks.forEach(mark => events.push({ role: mark.role, note: mark, beat: mark.beat, mark: true }));
+  for (const [role, notes] of Object.entries(tracks)) {
+    let chordBeat = -1, chordIndex = 0;
+    for (const note of notes) {
+      chordIndex = note.beat === chordBeat ? chordIndex + 1 : 0;
+      chordBeat = note.beat;
+      events.push({ role, note, beat: note.beat, late: humanize(role, note, chordIndex) });
+    }
+  }
+  marks.forEach(mark => events.push({ role: mark.role, note: mark, beat: mark.beat, mark: true, late: 0 }));
   events.sort((a, b) => a.beat - b.beat);
   const world = SOUND_WORLDS[piece.world] ? piece.world : 'native';
   return {
@@ -275,7 +293,7 @@ export class Engine {
       for (const event of events) {
         if (event.beat < lo) continue;
         if (event.beat >= hi) break;
-        const time = Math.max(now + 0.005, this._origin + (loopStart + event.beat) * spb);
+        const time = Math.max(now + 0.005, this._origin + (loopStart + event.beat) * spb + event.late);
         const role = event.role;
         fire(this.ac, this._session[role], role, timbres[role], event.note, time, event.note.d * spb, drums);
         if (role !== 'stroke' || drums) this._queue.push({ time, role, note: event.note, mark: Boolean(event.mark) });
@@ -354,7 +372,7 @@ export async function renderPiece(piece, ctx, { seconds = null, loops = 1, tail 
     for (const event of song.events) {
       const time = offset + event.beat * spb;
       if (time >= musicDuration) break;
-      fire(ac, mix.strips[event.role].input, event.role, song.timbres[event.role], event.note, time + 0.02,
+      fire(ac, mix.strips[event.role].input, event.role, song.timbres[event.role], event.note, time + 0.03 + event.late,
         Math.min(event.note.d * spb, Math.max(0.05, duration - time)), song.drums);
     }
   }

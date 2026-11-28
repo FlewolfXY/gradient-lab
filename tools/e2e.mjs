@@ -292,6 +292,18 @@ try {
     await clickText('.world', '原色');
   });
 
+  await step('another colour takes the lead, and can hand it back', async () => {
+    const before = await st(() => ({ lead: window.__lab.state.piece.cast.find(p => p.role === 'lead').name, mid: window.__lab.state.piece.cast.find(p => p.role === 'mid').name, melody: JSON.stringify(window.__lab.state.piece.parts.lead) }));
+    await page.click('.player[data-role="mid"] [data-lead]');
+    const after = await st(() => ({ lead: window.__lab.state.piece.cast.find(p => p.role === 'lead').name, chosen: window.__lab.state.piece.lead, melody: JSON.stringify(window.__lab.state.piece.parts.lead), names: window.__lab.state.piece.cast.map(p => p.name) }));
+    assert(after.lead === before.mid && after.chosen !== null, `lead is ${after.lead}, expected ${before.mid}`);
+    assert(after.melody !== before.melody && new Set(after.names).size === after.names.length, 'the band was not re-dealt');
+    await page.click('.player[data-role="lead"] [data-lead]');
+    const back = await st(() => ({ lead: window.__lab.state.piece.cast.find(p => p.role === 'lead').name, chosen: window.__lab.state.piece.lead, melody: JSON.stringify(window.__lab.state.piece.parts.lead) }));
+    assert(back.lead === before.lead && back.chosen === null && back.melody === before.melody, 'handing the lead back did not restore the piece');
+    return `${before.lead} → ${after.lead} → ${back.lead}`;
+  });
+
   await step('tune: mode, tempo, bar count', async () => {
     const before = await st(() => ({ mode: window.__lab.state.ctx.plan.mode, lead: JSON.stringify(window.__lab.state.piece.parts.lead) }));
     await page.click('#tuneBtn');
@@ -372,6 +384,10 @@ try {
     await wait(600);
     const after = await st(() => ({ names: window.__lab.state.piece.cast.map(p => p.name).join(), tempo: window.__lab.state.ctx.plan.tempo, past: window.__lab.state.past.length, invite: !document.getElementById('invite').hidden, strokes: window.__lab.state.piece.parts.stroke.flat().length }));
     assert(after.names !== before.names && after.past === 0 && after.invite, 'the new painting did not start fresh');
+    // The edited piece that left the stage must not be lost: it is kept on the shelf automatically.
+    const kept = await st(async () => { const db = await import('./src/store/db.js'); return (await db.listPieces()).map(e => ({ auto: Boolean(e.auto), title: e.piece.title, bars: e.piece.bars.length, world: e.piece.world })); });
+    assert(kept.length === 1 && kept[0].auto && kept[0].title === '棱镜' && kept[0].bars === 8, `shelf after leaving an edited piece: ${JSON.stringify(kept)}`);
+    assert((await st(() => document.getElementById('toast').textContent)).includes('已替你留在小曲集里'), 'no word that the outgoing piece was kept');
     assert(after.tempo >= 96 && after.strokes > 50, `LIVE should be fast and percussive (tempo ${after.tempo}, ${after.strokes} strokes)`);
     await tapPainting(0.5, 0.5); await wait(3000);
     await page.screenshot({ path: `${out}/08-live.png` });
@@ -419,24 +435,37 @@ try {
     await page.click('#openShelf');
     await page.waitForSelector('#sheet[open] .big-btn');
     await clickText('#sheet .big-btn', '把现在这首收进小曲集');
-    await page.waitForFunction(() => document.querySelectorAll('#sheet .thumb').length === 1, { timeout: 8000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('#sheet .thumb')].filter(t => !t.textContent.includes('自动留下的')).length === 1, { timeout: 8000 });
     await page.click('#sheetClose');
     await page.click('#openGallery'); await page.waitForSelector('#sheet[open] .thumb'); await clickText('#sheet .thumb', '蓝雾');
     await page.waitForFunction(() => window.__lab.state.piece.image.id === 'mist' && document.getElementById('frame').classList.contains('ready'), { timeout: 20000 });
     await page.click('#openShelf');
     await page.waitForSelector('#sheet[open] .thumb');
-    await page.click('#sheet .thumb');
+    const autos = await st(() => [...document.querySelectorAll('#sheet .thumb')].filter(t => t.textContent.includes('自动留下的')).length);
+    await st(() => [...document.querySelectorAll('#sheet .thumb')].find(t => !t.textContent.includes('自动留下的')).click());
     await page.waitForFunction(id => window.__lab.state.piece.id === id && document.getElementById('frame').classList.contains('ready'), { timeout: 20000 }, shelfId);
     assert(await snapshot() === shelfParts, 'the piece from the shelf is not identical to what was kept');
     assert(await st(() => window.__lab.state.piece.bars[2].lock && window.__lab.state.piece.marks.length === 1), 'lock or mark was lost');
     await page.click('#openShelf');
     await page.waitForSelector('#sheet[open] .thumb .x');
     await page.screenshot({ path: `${out}/10-shelf.png` });
-    await page.click('#sheet .thumb .x');
-    await page.waitForFunction(() => document.querySelectorAll('#sheet .thumb').length === 0, { timeout: 8000 });
+    const explicit = () => st(() => [...document.querySelectorAll('#sheet .thumb')].filter(t => !t.textContent.includes('自动留下的')).length);
+    await st(() => [...document.querySelectorAll('#sheet .thumb')].find(t => !t.textContent.includes('自动留下的')).querySelector('.x').click());
+    await page.waitForFunction(() => [...document.querySelectorAll('#sheet .thumb')].filter(t => !t.textContent.includes('自动留下的')).length === 0, { timeout: 8000 });
     await clickText('#toast button', '撤销');
-    await page.waitForFunction(() => document.querySelectorAll('#sheet .thumb').length === 1, { timeout: 8000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('#sheet .thumb')].filter(t => !t.textContent.includes('自动留下的')).length === 1, { timeout: 8000 });
+    assert(await explicit() === 1, 'undoing the delete did not bring the piece back');
+    assert(autos >= 1, 'automatic keeps should be listed on the shelf');
     await page.click('#sheetClose');
+    // An untouched piece opened from the shelf is already safe: leaving it must not add another copy.
+    const count = () => st(async () => { const db = await import('./src/store/db.js'); return (await db.listPieces()).length; });
+    const beforeLeaving = await count();
+    await page.click('#openGallery'); await page.waitForSelector('#sheet[open] .thumb'); await clickText('#sheet .thumb', '棱镜');
+    await page.waitForFunction(() => window.__lab.state.piece.image.id === 'prism' && document.getElementById('frame').classList.contains('ready'), { timeout: 20000 });
+    assert(await count() === beforeLeaving, 'an unchanged shelf piece was copied again');
+    await page.click('#openShelf'); await page.waitForSelector('#sheet[open] .thumb');
+    await st(() => [...document.querySelectorAll('#sheet .thumb')].find(t => !t.textContent.includes('自动留下的')).click());
+    await page.waitForFunction(id => window.__lab.state.piece.id === id && document.getElementById('frame').classList.contains('ready'), { timeout: 20000 }, shelfId);
   });
 
   await step('a reload brings back exactly what was on the stage', async () => {
@@ -554,7 +583,7 @@ try {
     await page.keyboard.press('Escape');
     await st(() => document.getElementById('openTake').click());
     await page.waitForSelector('#sheet[open] .take');
-    await wait(450);                                   // let the sheet finish sliding in
+    await page.waitForFunction(() => document.getElementById('sheet').getAnimations().length === 0, { timeout: 5000 });   // let the sheet finish sliding in
     const sheet = await st(() => { const r = document.getElementById('sheet').getBoundingClientRect(); return { width: r.width, top: r.top, bottom: r.bottom }; });
     assert(sheet.width === layout.vw && sheet.bottom <= layout.vh + 1 && sheet.top >= 0, 'the sheet does not fit the phone');
     await page.screenshot({ path: `${out}/13-phone-take.png` });

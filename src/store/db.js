@@ -70,3 +70,16 @@ export async function savePiece(entry) {
 export function deletePiece(id) {
   return run('pieces', 'readwrite', store => { if (store) return store.delete(id); memory.pieces.delete(id); return null; });
 }
+
+const MAX_AUTO = 6;
+/**
+ * Keep a copy of work that is about to leave the stage. It gets its own id (so it never overwrites
+ * something you saved on purpose) and only the newest few automatic copies are kept.
+ */
+export async function keepAutomatically({ piece, image, thumb }) {
+  const id = `auto-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  await savePiece({ id, piece: { ...piece, id }, image, thumb, savedAt: Date.now(), auto: true });
+  const stale = (await listPieces()).filter(entry => entry.auto).slice(MAX_AUTO);
+  for (const entry of stale) await deletePiece(entry.id);
+  return id;
+}
