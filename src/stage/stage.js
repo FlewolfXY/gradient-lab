@@ -205,14 +205,14 @@ export class Stage {
     this.element = element; this.image = image; this.palette = palette;
     this.aspect = (element.naturalWidth || element.width) / (element.naturalHeight || element.height);
     this.sprites.length = 0; this.ripples.length = 0;
-    this.state.dim = 0; this.state.carry = 0;
+    this.state.dim = 0; this.state.carry = 0; this.dirty = true;
     this._upload();
     this.layout();
   }
 
   /** The reading changed: a new arrival-time field. */
   setField(field, bars) {
-    this.field = field; this.bars = bars;
+    this.field = field; this.bars = bars; this.dirty = true;
     const gl = this.gl;
     if (!gl || !this.image) return;
     gl.bindTexture(gl.TEXTURE_2D, this.textures.field);
@@ -261,11 +261,12 @@ export class Stage {
     const W = Math.max(1, box.width), H = Math.max(1, box.height);
     this.canvas.width = Math.round(W * this.dpr); this.canvas.height = Math.round(H * this.dpr);
     this.canvas.style.width = `${W}px`; this.canvas.style.height = `${H}px`;
-    const padX = Math.min(40, W * 0.05), padTop = Math.min(28, H * 0.04), padBottom = Math.min(64, H * 0.12);
+    // On small screens the tool pill sits above the painting, not on it.
+    const padX = Math.min(40, W * 0.05), padTop = window.innerWidth <= 860 ? 46 : Math.min(28, H * 0.04), padBottom = Math.min(64, H * 0.12);
     const availW = W - padX * 2, availH = H - padTop - padBottom;
     const h = Math.max(40, Math.min(availH, availW / this.aspect)), w = h * this.aspect;
     this.rect = { x: (W - w) / 2, y: padTop + (availH - h) / 2, w, h };
-    this.size = { W, H };
+    this.size = { W, H }; this.dirty = true;
     Object.assign(this.frame.style, { left: `${this.rect.x}px`, top: `${this.rect.y}px`, width: `${w}px`, height: `${h}px` });
     this.canvas.parentElement.style.setProperty('--painting-bottom', `${this.rect.y + h}px`);
     this.canvas.parentElement.style.setProperty('--painting-left', `${this.rect.x}px`);
@@ -321,6 +322,7 @@ export class Stage {
   }
 
   ripple(x, y, amount = 1) {
+    this.last = performance.now();          // the ripple starts now, even if the stage had been resting
     this.ripples[this.rippleSlot] = [x, y, this.clock, amount];
     this.rippleSlot = (this.rippleSlot + 1) % 12;
   }
@@ -329,12 +331,26 @@ export class Stage {
   wrap() { this.state.carry = 1; }
 
   /**
+   * Does this view need a new frame? A still painting costs nothing: when the music is paused and every
+   * glow has faded, the last frame simply stays on screen.
+   */
+  wants(view) {
+    const s = this.state, near = (a, b) => Math.abs(a - b) < 0.003;
+    if (this.dirty || this.sprites.length || s.carry > 0.004 || view.play !== this.play) return true;
+    if (!near(s.dim, view.active ? 1 : 0) || !near(s.grid, view.grid ? 1 : 0) || !near(s.selAmt, view.sel ? 1 : 0)
+      || !near(s.focusAmt, view.focus >= 0 ? 1 : 0) || !near(s.live, (view.live ?? view.active) ? 1 : 0)) return true;
+    if (view.sel && (view.sel[0] !== this.sel[0] || view.sel[1] !== this.sel[1])) return true;
+    if (view.focus >= 0 && view.focus !== this.focusCluster) return true;
+    return this.ripples.some(ripple => ripple && this.clock - ripple[2] < 3);
+  }
+
+  /**
    * Draw one frame.
    * @param view {{play: 0–1, active: boolean, grid: boolean, sel: [t0,t1]|null, focus: clusterIndex|-1}}
    * @param step seconds since the previous frame; omitted = wall clock (a fixed step renders film frames)
    */
   render(view, step = null) {
-    const now = performance.now(), dt = step ?? Math.min(0.1, (now - this.last) / 1000);
+    const now = performance.now(), dt = step ?? Math.min(0.2, (now - this.last) / 1000);
     this.last = now; this.clock += dt;
     this.play = view.play;
     const s = this.state;
@@ -354,6 +370,7 @@ export class Stage {
       this.sprites[alive++] = sprite;
     }
     this.sprites.length = alive;
+    this.dirty = false;
     if (this.gl && !this.lost) this._renderGl(); else if (this.ctx2d) this._render2d(view);
   }
 

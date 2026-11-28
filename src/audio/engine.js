@@ -296,7 +296,7 @@ export class Engine {
         const time = Math.max(now + 0.005, this._origin + (loopStart + event.beat) * spb + event.late);
         const role = event.role;
         fire(this.ac, this._session[role], role, timbres[role], event.note, time, event.note.d * spb, drums);
-        if (role !== 'stroke' || drums) this._queue.push({ time, role, note: event.note, mark: Boolean(event.mark) });
+        if ((role !== 'stroke' || drums) && this._queue.length < 2000) this._queue.push({ time, role, note: event.note, mark: Boolean(event.mark) });
       }
       from = loopStart + hi;
       if (hi < total) break;
@@ -318,7 +318,8 @@ export class Engine {
     const heard = this.ac.currentTime - this.latency, due = [];
     let keep = 0;
     for (const event of this._queue) {
-      if (event.time <= heard) due.push(event); else this._queue[keep++] = event;
+      // Notes that sounded while the tab was in the background are not replayed as a burst of light.
+      if (event.time <= heard) { if (event.time > heard - 0.4) due.push(event); } else this._queue[keep++] = event;
     }
     this._queue.length = keep;
     return due;

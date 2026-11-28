@@ -120,6 +120,7 @@ async function keepOutgoing() {
   if (!S.piece || S.piece === S.clean || !(S.past.length || touched(S.piece))) return null;
   try {
     await db.keepAutomatically({ piece: S.piece, image: S.piece.image.kind === 'upload' ? S.src : null, thumb: thumbnailDataUrl(S.element) });
+    S.clean = S.piece;                       // one copy is enough if the new painting then fails to open
     return S.piece.title;
   } catch { return null; }
 }
@@ -136,8 +137,15 @@ async function openPainting({ src, imageRef, title, stored = null, share = null,
   if (token !== S.loadToken) return false;
   $('playBtn').disabled = true;
   $('frame').classList.remove('ready');
+  // If the new picture cannot be opened, whatever was on the stage stays there, usable.
+  const giveUp = message => {
+    if (token !== S.loadToken) return false;
+    if (S.piece) { $('frame').classList.add('ready'); $('playBtn').disabled = false; }
+    toast(message, { error: true });
+    return false;
+  };
   let element;
-  try { element = await loadImageElement(src); } catch (error) { if (token === S.loadToken) toast(error.message, { error: true }); return false; }
+  try { element = await loadImageElement(src); } catch (error) { return giveUp(error.message); }
   if (token !== S.loadToken) return false;
   let image, palette, made;
   try {
@@ -149,8 +157,7 @@ async function openPainting({ src, imageRef, title, stored = null, share = null,
       if (share) made = applyShare(made.piece, made.ctx, share);
     }
   } catch (error) {
-    toast(`没能读懂这张图：${error.message}`, { error: true });
-    return false;
+    return giveUp(`没能读懂这张图：${error.message}`);
   }
   Object.assign(S, {
     image, element, src, palette, piece: made.piece, ctx: made.ctx, past: [], future: [], coalesce: null,
@@ -862,11 +869,13 @@ function tick(now) {
     const active = playing || beat > 0 || Boolean(S.pointer?.kind === 'strum');
     const range = S.hoverBar !== null && !S.sel ? { a: S.hoverBar, b: S.hoverBar } : S.sel;
     if (S.focusUntil && now > S.focusUntil) { S.focusRole = null; S.focusUntil = 0; }
-    stage.render({
+    const view = {
       play: beat / total, active, live: playing || Boolean(S.pointer), grid: Boolean(S.mode),
       sel: range && !playing ? [range.a / bars, (range.b + 1) / bars] : null,
       focus: S.focusRole ? (S.ctx.plan.roleCluster[S.focusRole] ?? -1) : -1,
-    });
+    };
+    // A resting painting is not redrawn: no fan noise, no battery drain while you look at it.
+    if (playing || S.frameHook || stage.wants(view)) stage.render(view);
     if (S.frameHook) { try { S.frameHook(); } catch { S.frameHook = null; } }
     ribbon.draw(beat, playing);
     if (active && bar !== S.lastBar) { S.lastBar = bar; setCaptionLine(explainBar(S.ctx.plan, S.piece, bar)); }
@@ -883,6 +892,7 @@ function relayout() {
   if (S.piece) drawOverlays();
 }
 window.addEventListener('resize', relayout);
+document.addEventListener('visibilitychange', () => { stage.dirty = true; });
 new ResizeObserver(relayout).observe($('stage'));
 
 // ---------- start ----------
