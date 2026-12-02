@@ -72,7 +72,11 @@
 python3 -m http.server 8080      # 然后打开 http://127.0.0.1:8080/
 ```
 
-GitHub Pages 从 `main` 的根目录发布。`.nojekyll` 在根目录，Jekyll 不会改写这些文件。
+线上页面由 GitHub Pages 从 `main` 的 `docs/` 目录发布（仓库设置里的目录是 `/docs`）。`docs/` 是站点文件的一份拷贝，不含测试和工具。改了 `index.html`、`src/`、`styles/` 或 `assets/` 之后，提交前运行：
+
+```bash
+tools/sync-pages.sh
+```
 
 ## 检查
 
