@@ -4,17 +4,9 @@
 
 ## 这份代码现在在哪里
 
-作者要求“另起一个仓库，不要直接改原仓库”。这一轮没有创建新仓库的权限，所以整个新项目放在原仓库 `FlewolfXY/gradient-lab` 的一条**孤立分支** `cursor/gradient-lab-v2-402a` 上：它与 `main` 没有共同历史，根目录就是新项目，`main` 和线上的 GitHub Pages 没有任何改动，也没有开 PR。
+2026-12-02 起，这一版就是仓库的 `main`，GitHub Pages 从 `main` 的根目录发布：<https://flewolfxy.github.io/gradient-lab/>。
 
-把它变成独立仓库只要三步（仓库名随意，下面按作者的命名习惯写成 `gradient-lab-v2`）：
-
-```bash
-gh repo create FlewolfXY/gradient-lab-v2 --public          # 或 --private
-git clone --single-branch --branch cursor/gradient-lab-v2-402a https://github.com/FlewolfXY/gradient-lab.git gradient-lab-v2
-cd gradient-lab-v2 && git branch -m main && git remote set-url origin https://github.com/FlewolfXY/gradient-lab-v2.git && git push -u origin main
-```
-
-然后 Settings → Pages → Deploy from a branch → `main` / root。站点是纯静态的，没有构建。之后可以删掉原仓库里的这条分支。
+它最初写在孤立分支 `cursor/gradient-lab-v2-402a` 上，和当时的 `main` 没有共同历史。换成 `main` 时没有改写历史：在第一版的最后一个提交之上加了一个提交，把整棵文件树替换成这一版。第一版的最后一个提交是 [`ce5a85ea39006ee4f2a52e808717070104ba0424`](https://github.com/FlewolfXY/gradient-lab/tree/ce5a85ea39006ee4f2a52e808717070104ba0424)，分支 `improve/warm-studio` 也指着它。Pages 原来发布的是 `main` 的 `/docs` 目录，换成这一版时把发布目录改成了仓库根目录。
 
 ## 和第一版的关系
 
@@ -31,7 +23,7 @@ cd gradient-lab-v2 && git branch -m main && git remote set-url origin https://gi
 第一版有、这一版**没有**的（都是有意的，列在这里方便反悔）：
 
 - **DeepSeek 自然语言修改**（“后半段轻一点”）。这一版把修改做成了直接操作（选小节 → 留住/换说法/留白/轻重/换和弦/改音符）。原来的规划服务（`gradient-lab-creative-planner…/api/plan`）的动作词表与新的乐谱模型不对应，且它的密钥、限额和跨域配置不在这个仓库里，无法在这里验证，所以没有接。如果想接回来：让模型输出“小节范围 + `tweakBars` 的参数”这样的有限计划，经校验后走 `tweakBars` / `rerollBars`，先试听再接受。
-- `audio-xray`（Python 音频解剖台）和 `paint-to-midi`（Python 原型）没有搬过来，它们仍在原仓库的 `main`。
+- `audio-xray`（Python 音频解剖台）和 `paint-to-midi`（Python 原型）没有搬过来，它们在第一版的最后一个提交里。
 - 第一版的“本次体验小脚印”操作记录、三个“灵感配方”按钮。
 - 第一版的本机小抽屉（`localStorage` 的 `gradient-lab:sketchbook:v1`）和旧分享链接没有迁移。如果新站部署在同一个域名下，技术上可以读到旧小抽屉；因为两版的曲子本来就不是同一首（编曲器完全不同），这一轮没有做导入。
 

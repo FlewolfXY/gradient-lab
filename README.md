@@ -1,12 +1,12 @@
 # Gradient Lab
 
-**听见一幅画。** 每一幅画里都藏着一支只属于它的小乐队。
+**听见一幅画。** 每一幅画里都藏着一支只属于它的小乐队。线上：<https://flewolfxy.github.io/gradient-lab/>
 
 点一下画面，光从那里荡开；光扫到哪种颜色，那种颜色的乐器就响。留住喜欢的小节，把其余的换个说法，亲手改几个音，再把它带走。
 
 ![一幅正在被读出来的画](notes/shots/stage.jpg)
 
-这是 Gradient Lab 的第二版，从 [第一版](https://github.com/FlewolfXY/gradient-lab)（Paint → Score）重新出发。第一版证明了“把画面翻译成音乐上的决定”这件事可行；这一版想让它从一个会响的演示，变成一件舍不得放下的乐器。
+这是 Gradient Lab 的第二版，从 [第一版](https://github.com/FlewolfXY/gradient-lab/tree/ce5a85ea39006ee4f2a52e808717070104ba0424)（Paint → Score）重新出发。第一版证明了“把画面翻译成音乐上的决定”这件事可行；这一版想让它从一个会响的演示，变成一件舍不得放下的乐器。
 
 ## 它能做什么
 
@@ -72,7 +72,7 @@
 python3 -m http.server 8080      # 然后打开 http://127.0.0.1:8080/
 ```
 
-部署到 GitHub Pages：仓库 Settings → Pages → Deploy from a branch → `main` / root。
+GitHub Pages 从 `main` 的根目录发布。`.nojekyll` 在根目录，Jekyll 不会改写这些文件。
 
 ## 检查
 
