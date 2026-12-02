@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0c0d11">
+<title>Gradient Lab · 听见一幅画</title>
+<meta name="description" content="每一幅画里都藏着一支只属于它的小乐队。点一下画面，光从那里荡开，颜色一个个醒来开始演奏；留住喜欢的小节，改掉其余的，再把它带走。">
+<meta property="og:title" content="Gradient Lab · 听见一幅画">
+<meta property="og:description" content="把一幅画读成一首可以继续改的小曲。颜色是乐手，读画的路是时间。">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles/app.css">
+</head>
+<body>
+<div class="backdrop" id="backdrop" aria-hidden="true"></div>
+<div class="app" id="app">
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Gradient Lab"><span class="brand-orb" aria-hidden="true"></span><span class="brand-name">Gradient Lab<small>听见一幅画</small></span></a>
+    <nav class="top-actions" aria-label="主要功能">
+      <button class="top-btn" id="openGallery"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="m4 16 4.5-5 4 4 2.5-2.5 5 5"/><circle cx="15.5" cy="9" r="1.3"/></svg><span>换一幅画</span></button>
+      <button class="top-btn" id="openShelf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h4v15H5zM10.5 4.5h4v15h-4zM16.4 6l3.4-.9 3 13.6-3.4.9z" transform="translate(-1.5 0)"/></svg><span>小曲集</span></button>
+      <button class="top-btn" id="openNotes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l4 4v13H6z"/><path d="M15 3.5v4h4M9 12h7M9 15.5h7"/></svg><span>读画笔记</span></button>
+      <button class="top-btn primary" id="openTake"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19.5h14"/></svg><span>带走</span></button>
+    </nav>
+  </header>
+
+  <main class="stage" id="stage">
+    <canvas id="glCanvas" aria-hidden="true"></canvas>
+    <div class="frame" id="frame" tabindex="0" role="application" aria-label="可以演奏的画。回车或空格播放、暂停。">
+      <svg class="path-ink" id="pathInk" aria-hidden="true"><polyline id="pathLine" points=""/></svg>
+      <div class="marks" id="marks" aria-hidden="true"></div>
+      <div class="origin-dot" id="originDot" hidden aria-hidden="true"></div>
+      <button class="invite" id="invite" hidden><i aria-hidden="true"></i><span>点一下画面，听听它的声音</span></button>
+      <div class="frame-hint" id="frameHint" hidden></div>
+    </div>
+    <div class="tools" id="tools" role="group" aria-label="画面工具" hidden>
+      <button class="tool active" data-tool="listen" aria-pressed="true" title="点哪里，从哪里听；拖动，像拨弦一样扫过画面"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0v4.5a2 2 0 0 1-2 2h-1v-6h3M5 12v4.5a2 2 0 0 0 2 2h1v-6H5"/></svg><span>听</span></button>
+      <button class="tool" data-tool="paint" aria-pressed="false" title="在画上点或划，留下会响的笔迹"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c2.5 0 4-1 4-3.2 0-1.5 1-2.6 2.4-2.6 1.3 0 2.3 1 2.3 2.3M12 14.5 19.5 4.5"/></svg><span>点色</span></button>
+      <span class="tool-voices" id="toolVoices" hidden></span>
+      <button class="tool ghost" id="markUndo" hidden title="撤销最后一笔">↶</button>
+      <button class="tool ghost" id="markClear" hidden title="清空笔迹">清空</button>
+    </div>
+    <div class="caption" id="caption" aria-live="off">
+      <p class="caption-title"><span id="capTitle"></span><em id="capKey"></em></p>
+      <p class="caption-line" id="capLine"></p>
+    </div>
+  </main>
+
+  <aside class="band" id="band" aria-label="这幅画的乐队"></aside>
+
+  <section class="deck" id="deck" aria-label="播放与乐谱">
+    <div class="transport">
+      <button class="play" id="playBtn" disabled aria-label="播放"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M8 5.5v13l11-6.5z"/></svg></button>
+      <button class="chip-btn icon" id="restartBtn" title="回到开头" aria-label="回到开头"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5.5v13L8.5 12z"/></svg></button>
+      <span class="time" id="timeRead">0:00 / 0:00</span>
+      <span class="sep" aria-hidden="true"></span>
+      <div class="readings" id="readings" role="group" aria-label="读画的路"></div>
+      <span class="sep" aria-hidden="true"></span>
+      <button class="chip-btn" id="tuneBtn" aria-haspopup="dialog" title="调式、速度、小节数"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h9m4 0h1M5 12h3m4 0h7M5 17h9m4 0h1"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="17" r="2"/></svg><span id="tuneLabel">调一调</span></button>
+      <span class="spacer"></span>
+      <button class="chip-btn icon" id="undoBtn" disabled title="撤销 (Ctrl+Z)" aria-label="撤销">↶</button>
+      <button class="chip-btn icon" id="redoBtn" disabled title="重做 (Ctrl+Shift+Z)" aria-label="重做">↷</button>
+      <button class="chip-btn" id="zoomBtn" aria-pressed="false" title="放大乐谱，改单个音符"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M8 10.5h5M10.5 8v5"/></svg><span>细看</span></button>
+      <label class="volume" title="音量"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15 9a4.5 4.5 0 0 1 0 6"/></svg><input type="range" id="volume" min="0" max="100" value="80" aria-label="音量"></label>
+    </div>
+    <div class="bar-actions" id="barActions" hidden></div>
+    <div class="ribbon-wrap" id="ribbonWrap">
+      <canvas id="ribbon" tabindex="0" role="application" aria-label="乐谱。左右方向键选小节，L 留住，R 换个说法，Delete 删除选中的音符。"></canvas>
+    </div>
+  </section>
+</div>
+
+<dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
+  <div class="sheet-head"><h2 id="sheetTitle"></h2><button class="sheet-close" id="sheetClose" aria-label="关闭">×</button></div>
+  <div class="sheet-body" id="sheetBody"></div>
+</dialog>
+<div class="popover" id="popover" hidden></div>
+<div class="drop-veil" id="dropVeil" hidden><span>把画放在这里<small>只在这台设备上读，不会上传</small></span></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" hidden>
+<input type="file" id="pieceInput" accept=".json,application/json" hidden>
+<noscript><p class="noscript">Gradient Lab 需要 JavaScript 才能把画读成音乐。</p></noscript>
+<script type="module" src="src/ui/app.js"></script>
+</body>
+</html>

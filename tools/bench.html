@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Gradient Lab · audio bench (dev)</title>
+<p>Dev bench used by tools/render.mjs to render pieces to WAV without the UI.</p>
+<script type="module">
+import { loadImageElement, analyzeElement } from '../src/ui/images.js';
+import { createPiece, setCast } from '../src/core/piece.js';
+import { renderPiece } from '../src/audio/engine.js';
+import { encodeWav } from '../src/core/wav.js';
+
+window.bench = {
+  async render(id, { world = 'native', reading = { type: 'ripple' }, seconds = null, solo = null } = {}) {
+    const element = await loadImageElement(`../assets/paintings/${id}.jpg`);
+    const image = analyzeElement(element);
+    let { piece, ctx } = createPiece(image, { imageRef: { kind: 'gallery', id }, title: id, reading, world });
+    if (solo) for (const player of piece.cast) piece = setCast(piece, player.role, { mute: player.role !== solo });
+    const started = performance.now();
+    const audio = await renderPiece(piece, ctx, { seconds });
+    const bytes = encodeWav(audio.channels, audio.sampleRate);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return { key: ctx.plan.key, tempo: ctx.plan.tempo, duration: audio.duration, renderMs: Math.round(performance.now() - started),
+      pianoFallback: audio.pianoFallback, cast: piece.cast.map(p => `${p.name}:${p.role}`), wav: btoa(binary) };
+  },
+};
+window.benchReady = true;
+</script>

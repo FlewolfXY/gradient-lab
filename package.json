@@ -1,0 +1,11 @@
+{
+  "name": "gradient-lab",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gradient Lab — hear a painting, then make the music yours.",
+  "scripts": {
+    "start": "python3 -m http.server 8080 --bind 127.0.0.1",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
