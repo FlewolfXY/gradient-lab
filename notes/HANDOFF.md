@@ -4,9 +4,11 @@
 
 ## 这份代码现在在哪里
 
-2026-12-02 起，这一版就是仓库的 `main`，GitHub Pages 从 `main` 的根目录发布：<https://flewolfxy.github.io/gradient-lab/>。
+2026-12-02 起，这一版就是仓库的 `main`，线上地址 <https://flewolfxy.github.io/gradient-lab/>。
 
-它最初写在孤立分支 `cursor/gradient-lab-v2-402a` 上，和当时的 `main` 没有共同历史。换成 `main` 时没有改写历史：在第一版的最后一个提交之上加了一个提交，把整棵文件树替换成这一版。第一版的最后一个提交是 [`ce5a85ea39006ee4f2a52e808717070104ba0424`](https://github.com/FlewolfXY/gradient-lab/tree/ce5a85ea39006ee4f2a52e808717070104ba0424)，分支 `improve/warm-studio` 也指着它。Pages 原来发布的是 `main` 的 `/docs` 目录，换成这一版时把发布目录改成了仓库根目录。
+GitHub Pages 的目录设置是 `/docs`，而用来改这个设置的接口返回 403。所以站点文件在仓库根目录之外，又按原样复制了一份到 `docs/`（`tools/sync-pages.sh`），Pages 发布的是这一份。把设置改成 `main` / root 之后，可以删掉 `docs/` 和这个脚本，根目录本身就能直接发布。
+
+它最初写在孤立分支 `cursor/gradient-lab-v2-402a` 上，和当时的 `main` 没有共同历史。换成 `main` 时没有改写历史：在第一版的最后一个提交之上加了一个提交，把整棵文件树替换成这一版。第一版的最后一个提交是 [`ce5a85ea39006ee4f2a52e808717070104ba0424`](https://github.com/FlewolfXY/gradient-lab/tree/ce5a85ea39006ee4f2a52e808717070104ba0424)，分支 `improve/warm-studio` 也指着它。
 
 ## 和第一版的关系
 
